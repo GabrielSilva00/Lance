@@ -164,3 +164,53 @@ export async function probeDurationSec(tools: MediaTools, file: string): Promise
     return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
   }
 }
+
+export interface SegmentsCutOptions {
+  /** Pedaços gravados em sequência (ex.: MediaRecorder reiniciado a cada 4 s). */
+  inputs: string[];
+  hasAudio: boolean;
+  /** Onde a janela começa dentro da sequência concatenada (s). */
+  startSec: number;
+  durationSec: number;
+  output: string;
+  watermarkImage?: string | null;
+  maxVideoKbps?: number;
+}
+
+/** Concatena (re-codificando) e corta a janela em uma única passada do FFmpeg. */
+export function buildSegmentsCutArgs(o: SegmentsCutOptions): string[] {
+  const n = o.inputs.length;
+  const s = o.startSec.toFixed(3);
+  const d = o.durationSec.toFixed(3);
+  const streams = o.inputs.map((_, i) => (o.hasAudio ? `[${i}:v:0][${i}:a:0]` : `[${i}:v:0]`)).join('');
+  const graph = [
+    `${streams}concat=n=${n}:v=1:a=${o.hasAudio ? 1 : 0}[cv]${o.hasAudio ? '[ca]' : ''}`,
+    `[cv]trim=start=${s}:duration=${d},setpts=PTS-STARTPTS,scale='min(1280,iw)':-2,fps=30${o.watermarkImage ? '[tv]' : '[v]'}`,
+  ];
+  if (o.watermarkImage) graph.push(`[tv][${n}:v]overlay=W-w-20:H-h-20[v]`);
+  if (o.hasAudio) graph.push(`[ca]atrim=start=${s}:duration=${d},asetpts=PTS-STARTPTS[a]`);
+  return [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    ...o.inputs.flatMap((i) => ['-i', i]),
+    ...(o.watermarkImage ? ['-i', o.watermarkImage] : []),
+    '-filter_complex', graph.join(';'),
+    '-map', '[v]',
+    ...(o.hasAudio ? ['-map', '[a]'] : []),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23',
+    ...(o.maxVideoKbps ? ['-maxrate', `${o.maxVideoKbps}k`, '-bufsize', `${o.maxVideoKbps * 2}k`] : []),
+    '-pix_fmt', 'yuv420p',
+    ...(o.hasAudio ? ['-c:a', 'aac', '-b:a', '96k'] : []),
+    '-movflags', '+faststart',
+    o.output,
+  ];
+}
+
+export async function cutFromSegments(tools: MediaTools, o: SegmentsCutOptions): Promise<void> {
+  try {
+    await run(tools.ffmpegPath, buildSegmentsCutArgs(o));
+  } catch (e) {
+    // Algum pedaço sem áudio (microfone negado no meio) quebra o concat com a=1.
+    if (!o.hasAudio) throw e;
+    await run(tools.ffmpegPath, buildSegmentsCutArgs({ ...o, hasAudio: false }));
+  }
+}

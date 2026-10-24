@@ -24,6 +24,25 @@ Coloca no ar uma **live de teste sempre ligada** com o botão **CORTAR**. É o r
 
 Confira no vídeo baixado: o contador no canto superior esquerdo deve mostrar os 30 s que estavam na tela antes do toque.
 
+### Testar como dono do canal (gravando)
+
+1. Na página da demonstração toque em **📹 Sou quem grava: abrir a câmera** (ou abra `/demo/gravar`).
+2. Digite os nomes dos times, escolha 15 ou 30 s e **deite o celular**.
+3. Toque em **Abrir câmera e gravar** e permita câmera e microfone.
+4. Enquanto grava, ficam na tela, por cima da câmera:
+   - selo **● GRAVANDO** com o tempo, o tamanho do buffer e o botão **Encerrar**;
+   - **placar** com +/− para cada time, **cronômetro** e troca de tempo (o placar é desenhado no vídeo);
+   - o botão grande **CORTAR** e as marcações **Gol / Defesa / Falta / Jogada**, que cortam já com o título certo;
+   - a faixa de **cortes recentes** (… salvando → ✓ pronto). Tocar num corte abre o vídeo com **Baixar** e **Compartilhar**, e a gravação continua por baixo.
+5. O título sai automático, por exemplo `Gol • Sub-13 Azul 2 x 1 Leões • 1'`.
+
+Como funciona: o navegador grava pedaços de 4 s e guarda só os últimos ~70 s no celular. No toque, envia os pedaços que cobrem a janela e o servidor junta, corta os últimos N segundos, aplica a marca d'água e devolve o MP4. É o caminho "corte pelo aparelho" do app.
+
+Limites do modo gravador na demo:
+- Os cortes ficam **só no seu celular** durante a sessão (não vão para um canal público, porque a demo não tem banco nem armazenamento). Baixe ou compartilhe antes de fechar a página.
+- A tela precisa ficar aberta e acesa: navegadores pausam a câmera em segundo plano. O app nativo resolve isso.
+- Não transmite ao vivo; a live de teste do espectador é separada.
+
 ### Como funciona (e por que cabe na Vercel)
 
 - A "live" é **virtual**: 30 fragmentos fMP4 de 1 s (`backend/demo-assets/`) repetidos em loop e mapeados no relógio. Cada repetição é recarimbada no tempo, então qualquer instância da função gera a mesma playlist, sem processo contínuo.
@@ -43,7 +62,8 @@ Confira no vídeo baixado: o contador no canto superior esquerdo deve mostrar os
 - `vercel build` (CLI 65.2.0) num clone limpo: build ok e saída aceita.
 - A função gerada rodou localmente com o `ffmpeg-static`: corte de 30,0 s, 2,8 MB, em cerca de 1,4 s.
 - Navegador Chromium emulando um Pixel 7: a live toca com cerca de 3,7 s de atraso, CORTAR → "Corte pronto em 1,6 s" → página do corte com o botão de baixar.
-- **Ainda não validado:** a execução na infraestrutura da Vercel em si, nem o Safari no iPhone.
+- Modo gravador com câmera e microfone falsos do Chromium (gravando em MP4 e em WebM), deitado e em pé: corte de 30 s pronto em cerca de 1,7 s após o toque, com placar no vídeo e título automático.
+- **Ainda não validado:** a execução na infraestrutura da Vercel em si, nem o Safari no iPhone e uma câmera de verdade.
 
 ## Opção B: sistema completo (API + live real + worker)
 

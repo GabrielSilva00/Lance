@@ -16,7 +16,7 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 
 ## Testar agora (só com o celular)
 
-Publique a demonstração na Vercel seguindo [docs/06-deploy.md](docs/06-deploy.md): importe o repositório e toque em *Deploy*. Você recebe uma live de teste sempre no ar com o botão **CORTAR**: o corte dos 30 s que você viu fica pronto em 1 a 3 s, com download do MP4 e envio pelo WhatsApp.
+Publique a demonstração na Vercel seguindo [docs/06-deploy.md](docs/06-deploy.md): importe o repositório e toque em *Deploy*. Você recebe uma live de teste sempre no ar com o botão **CORTAR**: o corte dos 30 s que você viu fica pronto em 1 a 3 s, com download do MP4 e envio pelo WhatsApp. Em `/demo/gravar` está o **modo gravador**: a câmera do celular com CORTAR, marcações, placar e cronômetro na tela enquanto grava.
 
 ## Estrutura
 
@@ -26,7 +26,7 @@ backend/   API (Fastify), worker de cortes (FFmpeg), páginas web do espectador
   src/jobs/        fila (memória/Postgres) e worker de cortes
   src/routes/      API REST, webhooks do MediaMTX, arquivos locais
   src/web/         páginas /j (jogo), /k (corte), /c (canal)
-  src/demo/        modo demonstração: live virtual (fMP4 em loop) + botão CORTAR
+  src/demo/        modo demonstração: live virtual (fMP4 em loop) + botão CORTAR, e modo gravador (câmera no navegador)
   src/vercel.ts    entrada da função da Vercel (só a demonstração)
   demo-assets/     fragmentos da live de teste e marca d'água (gerados por scripts/gen-demo-assets.sh)
   migrations/      SQL
@@ -50,7 +50,7 @@ Requer Node 22 e FFmpeg no PATH.
 ```bash
 cd backend
 npm install
-npm test           # 42 testes: domínio, fluxo completo com FFmpeg real e demonstração
+npm test           # 43 testes: domínio, fluxo completo com FFmpeg real e demonstração
 npm run dev        # http://localhost:8080 — dados em memória, arquivos em .data/
 DEMO_MODE=true npm run dev   # + live de teste com botão CORTAR em /demo
 ```

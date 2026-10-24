@@ -18,6 +18,7 @@ import { autoClipTitle, CLIP_TAGS, downloadFileName, type ClipTag } from '../dom
 import { assembleSegments, cutClip, makeThumbnail, probeDurationSec, type MediaTools } from '../media/ffmpeg.js';
 import { sendFile } from '../routes/sendFile.js';
 import { esc, HLS_JS, layout } from '../web/pages.js';
+import { registerDemoRecorder } from './recorder.js';
 import { DemoLive } from './virtualLive.js';
 
 export interface DemoOptions {
@@ -55,6 +56,7 @@ const createBody = z.object({
 
 export function registerDemo(app: FastifyInstance, opts: DemoOptions) {
   const live = new DemoLive(opts.assetsDir);
+  registerDemoRecorder(app, { assetsDir: opts.assetsDir, workDir: opts.workDir, tools: opts.tools });
   const cacheDir = path.join(opts.workDir, 'demo-clips');
   const inflight = new Map<string, Promise<{ mp4: string; jpg: string }>>();
 
@@ -220,6 +222,8 @@ export function registerDemo(app: FastifyInstance, opts: DemoOptions) {
 
   app.get('/demo', async (req, reply) => {
     const body = `
+<a class="btn" href="/demo/gravar">📹 Sou quem grava: abrir a câmera</a>
+<p class="muted">Abaixo, a visão de quem assiste a uma live de teste.</p>
 <video id="player" controls playsinline muted autoplay></video>
 <div class="card score"><span>Tigres</span><span class="n" id="home">0</span><span>x</span><span class="n" id="away">0</span><span>Leões</span></div>
 <div class="row">

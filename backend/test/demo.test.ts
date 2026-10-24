@@ -100,6 +100,31 @@ describe('rotas da demonstração', () => {
     expect((await app.inject({ method: 'GET', url: `/demo/k/${c.token}` })).body).toContain('Baixar vídeo (MP4)');
   });
 
+  it('modo gravador: junta os pedaços do aparelho e devolve os últimos 30 s', async () => {
+    const page = await app.inject({ method: 'GET', url: '/demo/gravar' });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('CORTAR');
+
+    // 9 pedaços de 4 s como o MediaRecorder do navegador produziria (WebM).
+    const fd = new FormData();
+    for (let i = 0; i < 9; i++) {
+      const f = path.join(tmp, `p${i}.webm`);
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi', '-i', 'sine', '-t', '4', '-c:v', 'libvpx', '-b:v', '400k', '-c:a', 'libopus', f]);
+      fd.append(`seg${i}`, new Blob([readFileSync(f)], { type: 'video/webm' }), `p${i}.webm`);
+    }
+    fd.append('meta', JSON.stringify({ seconds: 30, startSec: 6, durationSec: 30, hasAudio: true, tag: 'defesa', homeName: 'Sub-13 Azul', awayName: 'Leões', home: 1, away: 0, period: 2, minute: 7 }));
+    const req = new Request('http://x/', { method: 'POST', body: fd });
+    const r = await app.inject({ method: 'POST', url: '/demo/rec/clip', headers: { 'content-type': req.headers.get('content-type')! }, payload: Buffer.from(await req.arrayBuffer()) });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe('video/mp4');
+    expect(decodeURIComponent(String(r.headers['x-clip-title']))).toBe("Defesa • Sub-13 Azul 1 x 0 Leões • 2ºT 7'");
+    const out = path.join(tmp, 'rec.mp4');
+    await writeFile(out, r.rawPayload);
+    const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString());
+    expect(dur).toBeGreaterThan(29.5);
+    expect(dur).toBeLessThan(30.5);
+  });
+
   it('recusa token adulterado e duração fora do permitido', async () => {
     const r = (await app.inject({ method: 'POST', url: '/demo/clips', payload: {} })).json();
     const forged = r.token.replace(/^./, 'x');
