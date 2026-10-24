@@ -1,6 +1,9 @@
+import os from 'node:os';
+import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import type { Config } from './config.js';
+import { registerDemo } from './demo/routes.js';
 import { HttpError, type Ctx } from './context.js';
 import type { JobQueue } from './jobs/queue.js';
 import { LocalStorage, type ObjectStorage } from './media/storage.js';
@@ -19,7 +22,7 @@ export interface AppDeps {
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 200 * 1024 * 1024, trustProxy: true, maxParamLength: 512 });
+  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 200 * 1024 * 1024, trustProxy: true, routerOptions: { maxParamLength: 512 } });
   const ctx: Ctx = { cfg: deps.cfg, store: deps.store, storage: deps.storage, queue: deps.queue };
 
   app.setErrorHandler((err, req, reply) => {
@@ -45,5 +48,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerMediaHooks(app, ctx);
   registerPages(app, ctx);
   if (deps.storage instanceof LocalStorage) registerLocalFiles(app, deps.storage);
+  if (deps.cfg.demo.enabled) {
+    registerDemo(app, {
+      assetsDir: path.resolve(deps.cfg.demo.assetsDir),
+      workDir: os.tmpdir(),
+      tools: { ffmpegPath: deps.cfg.ffmpegPath, ffprobePath: deps.cfg.ffprobePath },
+      secret: deps.cfg.authSecret,
+    });
+  }
   return app;
 }

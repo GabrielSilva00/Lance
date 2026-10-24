@@ -1,9 +1,9 @@
 /** Leitura e upload quando o armazenamento é o disco local (dev). */
 import { stat } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { HttpError } from '../context.js';
 import type { LocalStorage } from '../media/storage.js';
+import { sendFile } from './sendFile.js';
 
 const TYPES: Record<string, string> = { mp4: 'video/mp4', jpg: 'image/jpeg', png: 'image/png' };
 
@@ -27,24 +27,11 @@ export function registerLocalFiles(app: FastifyInstance, storage: LocalStorage) 
     }
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) throw new HttpError(404, 'arquivo não encontrado');
-
     const ext = key.split('.').pop() ?? '';
-    reply.header('content-type', TYPES[ext] ?? 'application/octet-stream');
-    reply.header('accept-ranges', 'bytes');
-    reply.header('cache-control', 'public, max-age=3600');
-    const dl = (req.query as { dl?: string }).dl;
-    if (dl) reply.header('content-disposition', `attachment; filename="${dl.replace(/[^\w.-]/g, '_')}"`);
-
-    // Range é necessário para o <video> no Safari/iOS.
-    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-    if (m) {
-      const start = m[1] ? Number(m[1]) : Math.max(0, info.size - Number(m[2]));
-      const end = m[1] && m[2] ? Math.min(Number(m[2]), info.size - 1) : info.size - 1;
-      if (start > end || start >= info.size) return reply.code(416).header('content-range', `bytes */${info.size}`).send();
-      reply.code(206).header('content-range', `bytes ${start}-${end}/${info.size}`).header('content-length', end - start + 1);
-      return reply.send(createReadStream(file, { start, end }));
-    }
-    reply.header('content-length', info.size);
-    return reply.send(createReadStream(file));
+    return sendFile(req, reply, file, {
+      contentType: TYPES[ext] ?? 'application/octet-stream',
+      cacheControl: 'public, max-age=3600',
+      downloadName: (req.query as { dl?: string }).dl,
+    });
   });
 }

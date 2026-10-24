@@ -30,7 +30,7 @@ export async function fetchToFile(uri: string, dest: string, headers: Headers = 
   await pipeline(Readable.fromWeb(r.body as never), createWriteStream(dest));
 }
 
-function run(bin: string, args: string[]): Promise<string> {
+function run(bin: string, args: string[], opts: { stderr?: boolean } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const p = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -39,7 +39,7 @@ function run(bin: string, args: string[]): Promise<string> {
     p.stderr.on('data', (d) => (err += d));
     p.on('error', reject);
     p.on('close', (code) =>
-      code === 0 ? resolve(out) : reject(new Error(`${path.basename(bin)} saiu com ${code}: ${err.slice(-800)}`)),
+      code === 0 ? resolve(opts.stderr ? err : out) : reject(new Error(`${path.basename(bin)} saiu com ${code}: ${err.slice(-800)}`)),
     );
   });
 }
@@ -77,7 +77,11 @@ export interface CutOptions {
   /** Texto da marca d'água (ex.: "lance.app/@canal"); null = sem marca. */
   watermarkText?: string | null;
   fontFile?: string | null;
+  /** PNG de marca d'água (overlay), alternativa ao drawtext. */
+  watermarkImage?: string | null;
   vertical?: boolean;
+  /** Teto de bitrate de vídeo (kbps), para limitar o tamanho do arquivo. */
+  maxVideoKbps?: number;
 }
 
 function escapeDrawtext(s: string): string {
@@ -95,19 +99,23 @@ export function buildCutArgs(o: CutOptions): string[] {
         'box=1:boxcolor=black@0.35:boxborderw=8:x=w-tw-24:y=h-th-24',
     );
   }
+  const video = o.watermarkImage
+    ? ['-filter_complex', `[0:v]${filters.join(',')}[base];[base][1:v]overlay=W-w-20:H-h-20[v]`, '-map', '[v]']
+    : ['-vf', filters.join(','), '-map', '0:v:0'];
   return [
     '-hide_banner',
     '-loglevel', 'error',
     '-y',
     '-ss', o.offsetSec.toFixed(3),
     '-i', o.input,
+    ...(o.watermarkImage ? ['-i', o.watermarkImage] : []),
     '-t', o.durationSec.toFixed(3),
-    '-map', '0:v:0',
+    ...video,
     '-map', '0:a:0?',
-    '-vf', filters.join(','),
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '23',
+    ...(o.maxVideoKbps ? ['-maxrate', `${o.maxVideoKbps}k`, '-bufsize', `${o.maxVideoKbps * 2}k`] : []),
     '-pix_fmt', 'yuv420p',
     '-c:a', 'aac',
     '-b:a', '128k',
@@ -120,9 +128,9 @@ export async function cutClip(tools: MediaTools, o: CutOptions): Promise<void> {
   try {
     await run(tools.ffmpegPath, buildCutArgs(o));
   } catch (e) {
-    // Sem fonte disponível o drawtext falha; o corte sem marca é melhor que nenhum.
-    if (!o.watermarkText) throw e;
-    await run(tools.ffmpegPath, buildCutArgs({ ...o, watermarkText: null }));
+    // Sem fonte (ou sem drawtext no build) a marca falha; o corte sem marca é melhor que nenhum.
+    if (!o.watermarkText && !o.watermarkImage) throw e;
+    await run(tools.ffmpegPath, buildCutArgs({ ...o, watermarkText: null, watermarkImage: null }));
   }
 }
 
@@ -139,11 +147,20 @@ export async function makeThumbnail(tools: MediaTools, input: string, output: st
 }
 
 export async function probeDurationSec(tools: MediaTools, file: string): Promise<number> {
-  const out = await run(tools.ffprobePath, [
-    '-v', 'error',
-    '-show_entries', 'format=duration',
-    '-of', 'default=noprint_wrappers=1:nokey=1',
-    file,
-  ]);
-  return Number.parseFloat(out.trim());
+  try {
+    const out = await run(tools.ffprobePath, [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      file,
+    ]);
+    return Number.parseFloat(out.trim());
+  } catch (e) {
+    // Sem ffprobe (ex.: ffmpeg-static na Vercel): lê "Duration:" do próprio ffmpeg.
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    const log = await run(tools.ffmpegPath, ['-hide_banner', '-i', file, '-map', '0', '-c', 'copy', '-f', 'null', '-'], { stderr: true });
+    const m = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log);
+    if (!m) throw new Error('não foi possível ler a duração');
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  }
 }

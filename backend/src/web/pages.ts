@@ -6,13 +6,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { canViewGame, clipView, gameView, type Ctx } from '../context.js';
 import type { Clip, Game } from '../store/types.js';
 
-const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+export const HLS_JS = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
 
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-interface PageMeta {
+export interface PageMeta {
   title: string;
   description?: string;
   image?: string | null;
@@ -20,7 +20,7 @@ interface PageMeta {
   url: string;
 }
 
-function layout(meta: PageMeta, body: string, scripts = ''): string {
+export function layout(meta: PageMeta, body: string, scripts = ''): string {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>

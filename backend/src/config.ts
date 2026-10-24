@@ -28,6 +28,8 @@ export interface Config {
   ffprobePath: string;
   watermarkFont: string | null;
   workerConcurrency: number;
+  /** Live de teste + botão CORTAR em /demo (sem banco nem servidor de mídia). */
+  demo: { enabled: boolean; assetsDir: string };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -65,5 +67,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ffprobePath: env.FFPROBE_PATH ?? 'ffprobe',
     watermarkFont: env.WATERMARK_FONT ?? null,
     workerConcurrency: Number(env.WORKER_CONCURRENCY ?? 2),
+    demo: { enabled: env.DEMO_MODE === 'true', assetsDir: env.DEMO_ASSETS_DIR ?? 'demo-assets' },
   };
 }

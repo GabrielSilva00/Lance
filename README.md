@@ -12,6 +12,11 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 | [3. API](docs/03-api.md) | endpoints (implementados e planejados) |
 | [4. Telas](docs/04-telas.md) | mapa de telas e layout da câmera |
 | [5. Fases](docs/05-plano-de-fases.md) | MVP → fase 2 → fase 3, com critérios de aceite e riscos |
+| [6. Publicar](docs/06-deploy.md) | **demo na Vercel pelo celular** e opções para o sistema completo |
+
+## Testar agora (só com o celular)
+
+Publique a demonstração na Vercel seguindo [docs/06-deploy.md](docs/06-deploy.md): importe o repositório e toque em *Deploy*. Você recebe uma live de teste sempre no ar com o botão **CORTAR**: o corte dos 30 s que você viu fica pronto em 1 a 3 s, com download do MP4 e envio pelo WhatsApp.
 
 ## Estrutura
 
@@ -21,6 +26,9 @@ backend/   API (Fastify), worker de cortes (FFmpeg), páginas web do espectador
   src/jobs/        fila (memória/Postgres) e worker de cortes
   src/routes/      API REST, webhooks do MediaMTX, arquivos locais
   src/web/         páginas /j (jogo), /k (corte), /c (canal)
+  src/demo/        modo demonstração: live virtual (fMP4 em loop) + botão CORTAR
+  src/vercel.ts    entrada da função da Vercel (só a demonstração)
+  demo-assets/     fragmentos da live de teste e marca d'água (gerados por scripts/gen-demo-assets.sh)
   migrations/      SQL
 mobile/    App Expo (SDK 58, expo-router)
   src/app/         telas
@@ -30,6 +38,7 @@ mobile/    App Expo (SDK 58, expo-router)
   modules/lance-camera/   módulo nativo local (Kotlin/Swift), em esqueleto
 infra/     configuração do MediaMTX
 docker-compose.yml        Postgres + MinIO + MediaMTX + API + worker
+vercel.json               build da demonstração para a Vercel
 ```
 
 ## Como rodar
@@ -41,8 +50,9 @@ Requer Node 22 e FFmpeg no PATH.
 ```bash
 cd backend
 npm install
-npm test           # 36 testes: domínio + fluxo completo com FFmpeg real
+npm test           # 42 testes: domínio, fluxo completo com FFmpeg real e demonstração
 npm run dev        # http://localhost:8080 — dados em memória, arquivos em .data/
+DEMO_MODE=true npm run dev   # + live de teste com botão CORTAR em /demo
 ```
 
 Rodando os testes também contra Postgres:
@@ -93,6 +103,7 @@ Configure a URL da API em `mobile/app.json` → `expo.extra.apiUrl`. No celular,
 | `WAIT_FOR_SEGMENTS_MS` | `15000` | quanto o worker espera o fim da janela ser publicado |
 | `MEDIA_HOOK_SECRET` | dev | segredo dos webhooks do MediaMTX |
 | `ROLE` | `all` | `api`, `worker` ou `all` |
+| `DEMO_MODE` | `false` | liga `/demo` (live de teste + botão CORTAR) |
 
 ## Status da fase 1 e o que ainda falta
 
