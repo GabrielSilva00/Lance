@@ -1,0 +1,111 @@
+/**
+ * Ponte para o módulo nativo de câmera (modules/lance-camera).
+ *
+ * O nativo cuida de: captura, composição do placar no vídeo (o placar aparece
+ * na live E nos cortes), gravação local em segmentos curtos, envio RTMP/SRT
+ * com bitrate adaptativo e estado térmico. O JS decide o resto.
+ *
+ * Sem o módulo (Expo Go, web) usamos um simulador para o app ser navegável.
+ */
+import { requireOptionalNativeModule } from 'expo';
+import type { LocalSegment } from '../lib/segmentRing';
+import type { ThermalState } from '../lib/health';
+
+export type LiveState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'stopped';
+
+export interface SessionOptions {
+  width: number;
+  height: number;
+  fps: number;
+  /** Duração de cada segmento local (ms). 2000 é um bom equilíbrio. */
+  segmentMs: number;
+  /** Pasta onde os segmentos são gravados. */
+  directoryUri: string;
+  orientation: 'landscape' | 'portrait';
+}
+
+export interface Overlay {
+  homeName: string;
+  awayName: string;
+  homeColor?: string;
+  awayColor?: string;
+  home: number;
+  away: number;
+  clockText: string;
+  period: number;
+  sponsorText?: string;
+}
+
+export interface LanceCameraEvents {
+  onSegment: (seg: LocalSegment) => void;
+  onLiveState: (e: { state: LiveState; uplinkKbps: number | null; message?: string }) => void;
+  onThermal: (e: { state: ThermalState }) => void;
+}
+
+export interface LanceCameraModule {
+  startSession(opts: SessionOptions): Promise<void>;
+  stopSession(): Promise<void>;
+  startLive(url: string, bitrateKbps: number): Promise<void>;
+  stopLive(): Promise<void>;
+  setLiveBitrate(kbps: number): void;
+  setOverlay(overlay: Overlay): void;
+  /** Junta segmentos locais em um único arquivo (sem recodificar). */
+  concatSegments(uris: string[], outputUri: string): Promise<{ uri: string; bytes: number }>;
+  deleteFiles(uris: string[]): Promise<void>;
+  getThermalState(): ThermalState;
+  addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]): { remove(): void };
+}
+
+type Listener = (...args: never[]) => void;
+
+/** Simulador: emite segmentos falsos e simula a live, para testar a UI. */
+class SimulatedCamera implements LanceCameraModule {
+  private listeners = new Map<string, Set<Listener>>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private seq = 0;
+
+  private emit<K extends keyof LanceCameraEvents>(event: K, payload: Parameters<LanceCameraEvents[K]>[0]) {
+    this.listeners.get(event)?.forEach((cb) => (cb as (p: typeof payload) => void)(payload));
+  }
+
+  async startSession(opts: SessionOptions) {
+    this.timer = setInterval(() => {
+      this.emit('onSegment', {
+        uri: `${opts.directoryUri}/sim-${this.seq++}.ts`,
+        startMs: Date.now() - opts.segmentMs,
+        durationMs: opts.segmentMs,
+        bytes: 1_000_000,
+      });
+    }, opts.segmentMs);
+  }
+  async stopSession() {
+    if (this.timer) clearInterval(this.timer);
+  }
+  async startLive() {
+    this.emit('onLiveState', { state: 'connecting', uplinkKbps: null });
+    setTimeout(() => this.emit('onLiveState', { state: 'live', uplinkKbps: 3500 }), 800);
+  }
+  async stopLive() {
+    this.emit('onLiveState', { state: 'stopped', uplinkKbps: null });
+  }
+  setLiveBitrate() {}
+  setOverlay() {}
+  async concatSegments(): Promise<{ uri: string; bytes: number }> {
+    throw new Error('Simulador não grava vídeo: use um development build.');
+  }
+  async deleteFiles() {}
+  getThermalState(): ThermalState {
+    return 'nominal';
+  }
+  addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]) {
+    const set = this.listeners.get(event) ?? new Set();
+    set.add(cb as Listener);
+    this.listeners.set(event, set);
+    return { remove: () => set.delete(cb as Listener) };
+  }
+}
+
+const native = requireOptionalNativeModule<LanceCameraModule>('LanceCamera');
+
+export const isSimulated = native == null;
+export const LanceCamera: LanceCameraModule = native ?? new SimulatedCamera();

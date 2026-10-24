@@ -1,0 +1,38 @@
+import { loadConfig } from './config.js';
+import { clipJobHandler } from './jobs/clipWorker.js';
+import { MemoryQueue, PostgresQueue, type JobQueue } from './jobs/queue.js';
+import { createStorage } from './media/storage.js';
+import { buildApp } from './server.js';
+import { MemoryStore } from './store/memory.js';
+import { PostgresStore } from './store/postgres.js';
+import type { Store } from './store/types.js';
+
+const cfg = loadConfig();
+const role = process.env.ROLE ?? 'all'; // api | worker | all
+
+let store: Store;
+let queue: JobQueue;
+if (cfg.databaseUrl) {
+  const pg = PostgresStore.connect(cfg.databaseUrl);
+  await pg.migrate();
+  store = pg;
+  queue = new PostgresQueue(pg.db, { concurrency: cfg.workerConcurrency });
+} else {
+  console.warn('DATABASE_URL não definido: usando armazenamento em memória (dados somem ao reiniciar)');
+  store = new MemoryStore();
+  queue = new MemoryQueue(cfg.workerConcurrency, (job, e) => console.error('job falhou', job, e));
+}
+const storage = createStorage(cfg);
+const app = buildApp({ cfg, store, storage, queue, logger: true });
+
+if (role !== 'api') queue.start(clipJobHandler({ store, storage, cfg, log: app.log }));
+if (role !== 'worker') await app.listen({ port: cfg.port, host: cfg.host });
+
+const shutdown = async () => {
+  await queue.stop();
+  await app.close();
+  await store.close();
+  process.exit(0);
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

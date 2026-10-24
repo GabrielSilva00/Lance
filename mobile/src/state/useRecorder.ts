@@ -1,0 +1,258 @@
+/**
+ * Orquestra a tela de gravação: câmera nativa, buffer local, live, placar,
+ * saúde do aparelho e o botão de corte.
+ */
+import * as Battery from 'expo-battery';
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Network from 'expo-network';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiError, type Clip, type Game } from '../api/client';
+import { syncClock } from '../lib/clock';
+import { PROFILES, recommend, type Recommendation, type ThermalState } from '../lib/health';
+import { newTapId } from '../lib/ids';
+import { elapsedAt, formatClock, initialScore, type ScoreState } from '../lib/scoreboard';
+import { SegmentRing } from '../lib/segmentRing';
+import { TapQueue, type PendingTap, type SendResult } from '../lib/tapQueue';
+import { LanceCamera, type LiveState } from '../native/LanceCamera';
+
+const SEGMENT_MS = 2000;
+
+function dir(name: string): Directory {
+  const d = new Directory(Paths.document, name);
+  if (!d.exists) d.create({ intermediates: true });
+  return d;
+}
+
+const tapFile = () => new File(Paths.document, 'pending-taps.json');
+const queue = new TapQueue({
+  async load() {
+    const f = tapFile();
+    return f.exists ? (JSON.parse(await f.text()) as PendingTap[]) : [];
+  },
+  async save(taps) {
+    await tapFile().write(JSON.stringify(taps));
+  },
+});
+
+export interface RecentClip {
+  tapId: string;
+  clip: Clip | null;
+  state: 'salvando' | 'enviando' | 'pronto' | 'erro';
+}
+
+export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean }) {
+  const [liveState, setLiveState] = useState<LiveState>('idle');
+  const [uplinkKbps, setUplinkKbps] = useState<number | null>(null);
+  const [rec, setRec] = useState<Recommendation | null>(null);
+  const [score, setScore] = useState<ScoreState>(() => initialScore(Date.now()));
+  const [recent, setRecent] = useState<RecentClip[]>([]);
+  const [bufferedMs, setBufferedMs] = useState(0);
+
+  const ring = useRef(new SegmentRing({ keepSeconds: Infinity, maxBytes: Infinity }));
+  const offset = useRef(0);
+  const thermal = useRef<ThermalState>('nominal');
+  const liveRef = useRef<LiveState>('idle');
+  liveRef.current = liveState;
+
+  const patchRecent = useCallback((tapId: string, patch: Partial<RecentClip>) => {
+    setRecent((list) => list.map((r) => (r.tapId === tapId ? { ...r, ...patch } : r)));
+  }, []);
+
+  // ---------- envio dos toques ----------
+  const send = useCallback(
+    async (tap: PendingTap): Promise<SendResult> => {
+      try {
+        const { clip, upload } = await api.createClip(tap.gameId, tap);
+        if (upload && tap.localUri) {
+          patchRecent(tap.clientTapId, { state: 'enviando', clip });
+          const r = await new File(tap.localUri).upload(upload.url, { httpMethod: 'PUT', headers: upload.headers });
+          if (r.status < 200 || r.status >= 300) return 'retry';
+          await api.clipUploaded(clip.id);
+          new File(tap.localUri).delete();
+        }
+        patchRecent(tap.clientTapId, { clip, state: clip.status === 'ready' ? 'pronto' : 'enviando' });
+        return 'done';
+      } catch (e) {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+          patchRecent(tap.clientTapId, { state: 'erro' });
+          return 'drop';
+        }
+        return 'retry';
+      }
+    },
+    [patchRecent],
+  );
+
+  // ---------- sessão de câmera ----------
+  useEffect(() => {
+    if (!game) return;
+    const subs = [
+      LanceCamera.addListener('onSegment', (seg) => {
+        const evicted = ring.current.add(seg);
+        if (evicted.length) void LanceCamera.deleteFiles(evicted.map((s) => s.uri));
+        setBufferedMs(ring.current.bufferedMs);
+      }),
+      LanceCamera.addListener('onLiveState', (e) => {
+        setLiveState(e.state);
+        setUplinkKbps(e.uplinkKbps);
+        if (e.state === 'live') void queue.flush(send);
+      }),
+      LanceCamera.addListener('onThermal', (e) => (thermal.current = e.state)),
+    ];
+    const profile = PROFILES[opts.saverMode ? '720p30' : '1080p30'];
+    void LanceCamera.startSession({
+      ...profile,
+      segmentMs: SEGMENT_MS,
+      directoryUri: dir(`recordings/${game.id}`).uri,
+      orientation: 'landscape',
+    });
+    void syncClock(api.serverTime).then((r) => {
+      if (r) offset.current = r.offsetMs;
+    });
+    void queue.flush(send);
+    return () => {
+      subs.forEach((s) => s.remove());
+      void LanceCamera.stopLive();
+      void LanceCamera.stopSession();
+    };
+  }, [game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- saúde: bateria, rede, calor, disco (a cada 5 s) ----------
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      const [level, state, lowPower, net] = await Promise.all([
+        Battery.getBatteryLevelAsync().catch(() => -1),
+        Battery.getBatteryStateAsync().catch(() => Battery.BatteryState.UNKNOWN),
+        Battery.isLowPowerModeEnabledAsync().catch(() => false),
+        Network.getNetworkStateAsync().catch(() => ({ isInternetReachable: false }) as Network.NetworkState),
+      ]);
+      if (!alive) return;
+      thermal.current = LanceCamera.getThermalState();
+      const r = recommend(
+        {
+          thermal: thermal.current,
+          batteryLevel: level,
+          charging: state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL,
+          lowPowerMode: lowPower,
+          uplinkKbps,
+          online: net.isInternetReachable !== false,
+          freeDiskBytes: Paths.availableDiskSpace,
+        },
+        '1080p30',
+        opts.saverMode,
+      );
+      setRec(r);
+      if (liveRef.current === 'live') LanceCamera.setLiveBitrate(r.liveKbps);
+      void queue.flush(send);
+    };
+    void tick();
+    const id = setInterval(tick, 5000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [uplinkKbps, opts.saverMode, send]);
+
+  // ---------- placar: overlay no vídeo + servidor ----------
+  useEffect(() => {
+    if (!game) return;
+    const draw = () =>
+      LanceCamera.setOverlay({
+        homeName: game.homeTeam.shortName ?? game.homeTeam.name,
+        awayName: game.awayTeam.shortName ?? game.awayTeam.name,
+        homeColor: game.homeTeam.color,
+        awayColor: game.awayTeam.color,
+        home: score.home,
+        away: score.away,
+        period: score.period,
+        clockText: formatClock(elapsedAt(score, Date.now())),
+      });
+    draw();
+    const id = score.clockRunning ? setInterval(draw, 1000) : null;
+    const t = setTimeout(() => {
+      api
+        .putScoreboard(game.id, {
+          home: score.home,
+          away: score.away,
+          period: score.period,
+          clockRunning: score.clockRunning,
+          clockElapsedMs: elapsedAt(score, Date.now()),
+        })
+        .catch(() => {}); // sem rede: a próxima mudança reenvia o estado completo
+    }, 400);
+    return () => {
+      if (id) clearInterval(id);
+      clearTimeout(t);
+    };
+  }, [game, score]);
+
+  // ---------- live ----------
+  const startLive = useCallback(async () => {
+    if (!game?.ingest) return;
+    await api.startGame(game.id).catch(() => {});
+    await LanceCamera.startLive(game.ingest.rtmpUrl, rec?.liveKbps ?? 2500);
+  }, [game, rec]);
+
+  const stopLive = useCallback(() => LanceCamera.stopLive(), []);
+
+  // ---------- o botão ----------
+  const tap = useCallback(
+    async (tag?: string) => {
+      if (!game) return;
+      const tapAtDeviceMs = Date.now();
+      const clientTapId = newTapId();
+      setRecent((l) => [{ tapId: clientTapId, clip: null, state: 'salvando' as const }, ...l].slice(0, 10));
+
+      const live = liveRef.current === 'live';
+      let localUri: string | undefined;
+      if (!live) {
+        // Sem live: o corte sai do buffer do próprio aparelho.
+        const cover = ring.current.coverLast(opts.seconds + SEGMENT_MS / 1000, tapAtDeviceMs);
+        if (!cover) {
+          patchRecent(clientTapId, { state: 'erro' });
+          return;
+        }
+        const release = ring.current.pin(cover.segments);
+        try {
+          const out = new File(dir('clips'), `${clientTapId}.ts`);
+          localUri = (await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri)).uri;
+        } catch {
+          patchRecent(clientTapId, { state: 'erro' });
+          return;
+        } finally {
+          const freed = release();
+          if (freed.length) void LanceCamera.deleteFiles(freed.map((s) => s.uri));
+        }
+      }
+      await queue.enqueue({
+        clientTapId,
+        gameId: game.id,
+        tapAtDeviceMs,
+        clockOffsetMs: offset.current,
+        seconds: opts.seconds,
+        source: live ? 'live' : 'device',
+        tag,
+        localUri,
+      });
+      void queue.flush(send);
+    },
+    [game, opts.seconds, send, patchRecent],
+  );
+
+  // Acompanha os cortes até ficarem prontos.
+  useEffect(() => {
+    const waiting = recent.filter((r) => r.clip && r.state === 'enviando');
+    if (waiting.length === 0) return;
+    const id = setTimeout(async () => {
+      for (const r of waiting) {
+        const c = await api.clip(r.clip!.id).catch(() => null);
+        if (c?.status === 'ready') patchRecent(r.tapId, { clip: c, state: 'pronto' });
+        else if (c?.status === 'failed') patchRecent(r.tapId, { clip: c, state: 'erro' });
+      }
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [recent, patchRecent]);
+
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, bufferedMs };
+}

@@ -1,0 +1,40 @@
+# MediaMTX: recebe RTMP/SRT do celular e publica HLS para espectadores e para o worker de cortes.
+# Documentação: https://github.com/bluenviron/mediamtx
+
+logLevel: info
+
+# Toda publicação/leitura passa pela API do Lance (chave do jogo, PIN de jogo privado).
+authMethod: http
+authHTTPAddress: http://api:8080/internal/media/auth?secret=${MEDIA_HOOK_SECRET}
+authHTTPExclude:
+  - action: api
+  - action: metrics
+
+rtmp: yes
+rtmpAddress: :1935
+
+srt: yes
+srtAddress: :8890
+
+webrtc: no
+rtsp: no
+
+hls: yes
+hlsAddress: :8888
+# MPEG-TS com segmentos de 1 s: latência de ~3–6 s e cortes precisos.
+hlsVariant: mpegts
+hlsSegmentDuration: 1s
+# 120 segmentos = 2 min de janela, sobra para cortes de 60 s mesmo com atraso.
+hlsSegmentCount: 120
+# Gera HLS mesmo sem espectadores: o worker precisa dos segmentos.
+hlsAlwaysRemux: yes
+hlsAllowOrigin: '*'
+
+paths:
+  "~^g/[A-Za-z0-9_-]+$":
+    runOnReady: >
+      wget -q -O /dev/null --post-data=""
+      "http://api:8080/internal/media/ready?secret=${MEDIA_HOOK_SECRET}&path=$MTX_PATH"
+    runOnNotReady: >
+      wget -q -O /dev/null --post-data=""
+      "http://api:8080/internal/media/notready?secret=${MEDIA_HOOK_SECRET}&path=$MTX_PATH"

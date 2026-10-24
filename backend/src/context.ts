@@ -1,0 +1,117 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { verifyToken } from './auth.js';
+import type { Config } from './config.js';
+import { safeEqual, sha256 } from './domain/ids.js';
+import type { JobQueue } from './jobs/queue.js';
+import { playlistUrl } from './jobs/clipWorker.js';
+import type { ObjectStorage } from './media/storage.js';
+import type { Channel, Clip, Game, Store, User } from './store/types.js';
+
+export interface Ctx {
+  cfg: Config;
+  store: Store;
+  storage: ObjectStorage;
+  queue: JobQueue;
+}
+
+export class HttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function currentUser(ctx: Ctx, req: FastifyRequest): Promise<User | null> {
+  const h = req.headers.authorization;
+  if (!h?.startsWith('Bearer ')) return null;
+  const id = verifyToken(h.slice(7), ctx.cfg.authSecret);
+  return id ? ctx.store.getUser(id) : null;
+}
+
+export async function requireUser(ctx: Ctx, req: FastifyRequest): Promise<User> {
+  const u = await currentUser(ctx, req);
+  if (!u) throw new HttpError(401, 'faça login');
+  return u;
+}
+
+export async function requireOwnChannel(ctx: Ctx, req: FastifyRequest): Promise<{ user: User; channel: Channel }> {
+  const user = await requireUser(ctx, req);
+  const channel = await ctx.store.getChannelByOwner(user.id);
+  if (!channel) throw new HttpError(404, 'canal não encontrado');
+  return { user, channel };
+}
+
+export function hashPin(gameId: string, pin: string): string {
+  return sha256(`${gameId}:${pin}`);
+}
+
+function pinFrom(req: FastifyRequest): string | null {
+  const h = req.headers['x-game-pin'];
+  if (typeof h === 'string') return h;
+  const q = (req.query as Record<string, unknown> | undefined)?.pin;
+  return typeof q === 'string' ? q : null;
+}
+
+/** Público e não listado: qualquer um com o link. Privado: dono ou PIN. */
+export async function canViewGame(ctx: Ctx, req: FastifyRequest, game: Game): Promise<boolean> {
+  if (game.visibility !== 'private') return true;
+  const pin = pinFrom(req);
+  if (pin && game.pinHash && safeEqual(hashPin(game.id, pin), game.pinHash)) return true;
+  const user = await currentUser(ctx, req);
+  if (!user) return false;
+  const ch = await ctx.store.getChannel(game.channelId);
+  return ch?.ownerId === user.id;
+}
+
+export async function requireViewableGame(ctx: Ctx, req: FastifyRequest, gameId: string): Promise<Game> {
+  const game = await ctx.store.getGame(gameId);
+  if (!game) throw new HttpError(404, 'jogo não encontrado');
+  if (!(await canViewGame(ctx, req, game))) throw new HttpError(403, 'jogo privado: informe o PIN');
+  return game;
+}
+
+export async function requireOwnGame(ctx: Ctx, req: FastifyRequest, gameId: string) {
+  const { user, channel } = await requireOwnChannel(ctx, req);
+  const game = await ctx.store.getGame(gameId);
+  if (!game || game.channelId !== channel.id) throw new HttpError(404, 'jogo não encontrado');
+  return { user, channel, game };
+}
+
+export function gameView(ctx: Ctx, game: Game, opts: { owner?: boolean } = {}) {
+  const { streamKey, pinHash, ...rest } = game;
+  return {
+    ...rest,
+    hasPin: pinHash != null,
+    playbackUrl: playlistUrl(ctx.cfg.media.hlsPublicBaseUrl, game),
+    shareUrl: `${ctx.cfg.publicBaseUrl}/j/${game.id}`,
+    ...(opts.owner ? { ingest: ingestFor(ctx, game) } : {}),
+  };
+}
+
+export function ingestFor(ctx: Ctx, game: Game) {
+  const path = `g/${game.id}`;
+  return {
+    path,
+    rtmpUrl: `${ctx.cfg.media.rtmpBaseUrl}/${path}?user=lance&pass=${game.streamKey}`,
+    srtUrl: `${ctx.cfg.media.srtBaseUrl}?streamid=publish:${path}:lance:${game.streamKey}`,
+    streamKey: game.streamKey,
+  };
+}
+
+export async function clipView(ctx: Ctx, clip: Clip) {
+  const { windowStartMs, windowEndMs, clientTapId, videoKey, thumbKey, error, ...rest } = clip;
+  return {
+    ...rest,
+    error: clip.status === 'failed' ? error : null,
+    pageUrl: `${ctx.cfg.publicBaseUrl}/k/${clip.id}`,
+    downloadUrl: `${ctx.cfg.publicBaseUrl}/v1/clips/${clip.id}/download`,
+    videoUrl: videoKey ? await ctx.storage.readUrl(videoKey) : null,
+    thumbUrl: thumbKey ? await ctx.storage.readUrl(thumbKey) : null,
+  };
+}
+
+export function sendError(reply: FastifyReply, e: HttpError) {
+  return reply.code(e.statusCode).send({ error: e.message });
+}
