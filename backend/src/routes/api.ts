@@ -14,6 +14,7 @@ import {
 } from '../context.js';
 import { computeClipWindow, isAllowedClipSeconds, ALLOWED_CLIP_SECONDS } from '../domain/clipWindow.js';
 import { handleFromName, newId, newOtpCode, newSecret, safeEqual, sha256 } from '../domain/ids.js';
+import { DEFAULT_DISPLAY, DEFAULT_ORIENTATION } from '../domain/display.js';
 import { emptyScoreboard, gameMinute } from '../domain/scoreboard.js';
 import { autoClipTitle, CLIP_TAGS, downloadFileName } from '../domain/titles.js';
 import { clipKeys, JOB_CUT_LIVE, JOB_FINALIZE_DEVICE } from '../jobs/clipWorker.js';
@@ -36,6 +37,9 @@ const team = z.object({
     .optional(),
 });
 
+const displayBody = z.object({ scoreboard: z.boolean(), clock: z.boolean() });
+const orientationBody = z.enum(['landscape', 'portrait']);
+
 const createGameBody = z.object({
   title: z.string().trim().max(80).optional(),
   sport: z.enum(SPORTS).default('futsal'),
@@ -47,6 +51,14 @@ const createGameBody = z.object({
     .regex(/^\d{4,8}$/)
     .optional(),
   scheduledAt: z.number().int().optional(),
+  display: displayBody.default(DEFAULT_DISPLAY),
+  orientation: orientationBody.default(DEFAULT_ORIENTATION),
+});
+
+const patchGameBody = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  display: displayBody.optional(),
+  orientation: orientationBody.optional(),
 });
 
 const scoreboardBody = z.object({
@@ -206,6 +218,8 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       liveStartedAt: null,
       endedAt: null,
       scoreboard: emptyScoreboard(now),
+      display: body.display,
+      orientation: body.orientation,
       createdAt: now,
     };
     await store.createGame(game);
@@ -215,6 +229,14 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
   app.get('/v1/games/:id', async (req) => {
     const game = await requireViewableGame(ctx, req, (req.params as { id: string }).id);
     return gameView(ctx, game);
+  });
+
+  /** Quem grava muda título, o que aparece no vídeo e o formato. */
+  app.patch('/v1/games/:id', async (req) => {
+    const { game } = await requireOwnGame(ctx, req, (req.params as { id: string }).id);
+    const patch = patchGameBody.parse(req.body);
+    const updated = await store.updateGame(game.id, patch);
+    return gameView(ctx, updated!, { owner: true });
   });
 
   app.put('/v1/games/:id/scoreboard', async (req) => {
@@ -278,7 +300,15 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       windowStartMs: win.startMs,
       windowEndMs: win.endMs,
       tappedAtMs: tapServerMs,
-      title: autoClipTitle({ home: game.homeTeam, away: game.awayTeam, score: sb, period: sb.period, minute, tag: body.tag }),
+      // O título segue o que aparece no vídeo: sem placar/tempo na tela, sem placar/minuto no título.
+      title: autoClipTitle({
+        home: game.homeTeam,
+        away: game.awayTeam,
+        score: game.display.scoreboard ? sb : null,
+        period: sb.period,
+        minute: game.display.clock ? minute : null,
+        tag: body.tag,
+      }),
       tags: body.tag ? [body.tag] : [],
       scoreHome: sb.home,
       scoreAway: sb.away,

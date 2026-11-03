@@ -39,6 +39,8 @@ internal data class SessionOptions(
   val height: Int,
   val segmentMs: Long,
   val directory: File,
+  /** "portrait" (em pé) ou "landscape" (deitado), escolhido por quem grava. */
+  val portrait: Boolean,
 ) {
   companion object {
     fun from(m: Map<String, Any?>): SessionOptions {
@@ -47,6 +49,7 @@ internal data class SessionOptions(
         height = (m["height"] as? Number)?.toInt() ?: 720,
         segmentMs = ((m["segmentMs"] as? Number)?.toLong() ?: 4000L).coerceIn(1000L, 30_000L),
         directory = fileFromUri(dir),
+        portrait = m["orientation"] == "portrait",
       )
     }
   }
@@ -233,9 +236,20 @@ internal class CaptureSession(
     canvas.restore()
   }
 
+  /**
+   * Rotação do vídeo. A tela já está travada no formato escolhido; se ainda
+   * não girou (ex.: animação), força o formato pedido.
+   */
   @Suppress("DEPRECATION")
-  private fun displayRotation(): Int =
-    (activity.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation ?: Surface.ROTATION_90
+  private fun displayRotation(): Int {
+    val r = (activity.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+    val isLandscape = r == Surface.ROTATION_90 || r == Surface.ROTATION_270
+    return when {
+      options.portrait && isLandscape -> Surface.ROTATION_0
+      !options.portrait && !isLandscape -> Surface.ROTATION_90
+      else -> r
+    }
+  }
 
   private fun listenThermal() {
     if (Build.VERSION.SDK_INT < 29) return

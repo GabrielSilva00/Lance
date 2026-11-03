@@ -14,6 +14,7 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 | [5. Fases](docs/05-plano-de-fases.md) | MVP → fase 2 → fase 3, com critérios de aceite e riscos |
 | [6. Publicar](docs/06-deploy.md) | **demo na Vercel pelo celular** e opções para o sistema completo |
 | [7. Android Studio](docs/07-android-studio.md) | **rodar o app no celular Android**: câmera, placar e CORTAR de verdade |
+| [8. Live no YouTube/Instagram](docs/08-live-youtube-instagram.md) | o que cada plataforma exige e como o Lance vai transmitir direto para elas |
 
 ## Testar agora (só com o celular)
 

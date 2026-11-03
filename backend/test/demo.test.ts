@@ -68,10 +68,11 @@ describe('rotas da demonstração', () => {
     await rm(tmp, { recursive: true, force: true });
   });
 
-  it('toque → corte de 30 s com placar no título, download e página', async () => {
+  it('toque do espectador → corte de 30 s (sem placar: só quem grava controla), download e página', async () => {
     const page = await app.inject({ method: 'GET', url: '/demo' });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('CORTAR');
+    expect(page.body).not.toContain('data-side'); // espectador não mexe no placar
 
     const pl = await app.inject({ method: 'GET', url: '/demo/live/index.m3u8' });
     const seg = pl.body.split('\n').filter((l) => l.startsWith('seg/')).at(-1)!;
@@ -84,11 +85,11 @@ describe('rotas da demonstração', () => {
     });
     expect(r.statusCode).toBe(200);
     const c = r.json();
-    expect(c.title).toBe('Gol • Tigres 2 x 1 Leões');
+    expect(c.title).toBe('Gol • Tigres x Leões');
 
     const mp4 = await app.inject({ method: 'GET', url: `/demo/clips/${c.token}.mp4?dl=1` });
     expect(mp4.statusCode).toBe(200);
-    expect(mp4.headers['content-disposition']).toContain('lance-gol-tigres-2-x-1-leoes');
+    expect(mp4.headers['content-disposition']).toContain('lance-gol-tigres-x-leoes');
     expect(mp4.rawPayload.length).toBeLessThan(4.5 * 1024 * 1024);
     const file = path.join(tmp, 'c.mp4');
     await writeFile(file, mp4.rawPayload);

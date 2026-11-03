@@ -42,6 +42,8 @@ const meta = z.object({
   away: z.number().int().min(0).max(999),
   period: z.number().int().min(1).max(20),
   minute: z.number().int().min(1).max(999).nullable(),
+  showScore: z.boolean().default(true),
+  showClock: z.boolean().default(true),
 });
 
 export function registerDemoRecorder(app: FastifyInstance, opts: RecorderOptions) {
@@ -87,9 +89,10 @@ export function registerDemoRecorder(app: FastifyInstance, opts: RecorderOptions
         const title = autoClipTitle({
           home: { name: m.homeName },
           away: { name: m.awayName },
-          score: { home: m.home, away: m.away },
+          // o título segue o que aparece no vídeo
+          score: m.showScore ? { home: m.home, away: m.away } : null,
           period: m.period,
-          minute: m.minute,
+          minute: m.showClock ? m.minute : null,
           tag: m.tag ?? null,
         });
         const body = await readFile(out);
@@ -119,8 +122,15 @@ export function registerDemoRecorder(app: FastifyInstance, opts: RecorderOptions
 const BODY = `
 <section id="start">
   <h1>Modo gravador</h1>
-  <p class="muted">A tela de quem filma o jogo: câmera com o botão <b>CORTAR</b>, marcações e placar por cima.
-  Deite o celular antes de abrir a câmera.</p>
+  <p class="muted">A tela de quem filma o jogo: câmera com o botão <b>CORTAR</b>, marcações e, se você quiser, placar e tempo por cima.</p>
+  <span class="lbl">Formato do vídeo</span>
+  <div class="opts">
+    <label class="opt"><input type="radio" name="fmt" value="landscape" checked><b>▭ Deitado</b><small>jogo inteiro, YouTube</small></label>
+    <label class="opt"><input type="radio" name="fmt" value="portrait"><b>▯ Em pé</b><small>Stories, Reels, TikTok</small></label>
+  </div>
+  <span class="lbl">O que aparece no vídeo</span>
+  <label class="sw"><input type="checkbox" id="showScore" checked><span>Placar (times e gols)</span></label>
+  <label class="sw"><input type="checkbox" id="showClock" checked><span>Tempo de jogo</span></label>
   <label class="lbl">Time da casa<input id="homeName" value="Tigres" maxlength="20"></label>
   <label class="lbl">Visitante<input id="awayName" value="Leões" maxlength="20"></label>
   <label class="lbl">Cada corte salva os últimos
@@ -137,14 +147,20 @@ const BODY = `
   <div class="top">
     <span class="badge red">● GRAVANDO <b id="elapsed">00:00</b></span>
     <span class="badge" id="buf">buffer 0 s</span>
+    <button class="badge" id="gear" aria-label="O que aparece no vídeo">⚙</button>
     <button class="badge" id="stop">Encerrar</button>
+  </div>
+  <div class="gearbox" id="gearbox" hidden>
+    <b>O que aparece no vídeo</b>
+    <label class="sw"><input type="checkbox" id="liveScore"><span>Placar</span></label>
+    <label class="sw"><input type="checkbox" id="liveClock"><span>Tempo de jogo</span></label>
   </div>
   <p id="toast" class="toast" hidden></p>
   <div class="bottom">
     <div class="panel">
-      <div class="srow"><button class="mini" data-s="home" data-d="-1" aria-label="Tirar ponto da casa">−</button><span class="tn" id="hn"></span><b class="sc" id="hs">0</b><button class="plus" data-s="home" data-d="1" aria-label="Ponto para a casa">+</button></div>
-      <div class="srow"><button class="mini" data-s="away" data-d="-1" aria-label="Tirar ponto do visitante">−</button><span class="tn" id="an"></span><b class="sc" id="as">0</b><button class="plus" data-s="away" data-d="1" aria-label="Ponto para o visitante">+</button></div>
-      <div class="srow"><button class="mini wide" id="clock">▶ 00:00</button><button class="mini wide" id="period">1ºT ›</button></div>
+      <div class="srow sb"><button class="mini" data-s="home" data-d="-1" aria-label="Tirar ponto da casa">−</button><span class="tn" id="hn"></span><b class="sc" id="hs">0</b><button class="plus" data-s="home" data-d="1" aria-label="Ponto para a casa">+</button></div>
+      <div class="srow sb"><button class="mini" data-s="away" data-d="-1" aria-label="Tirar ponto do visitante">−</button><span class="tn" id="an"></span><b class="sc" id="as">0</b><button class="plus" data-s="away" data-d="1" aria-label="Ponto para o visitante">+</button></div>
+      <div class="srow ck"><button class="mini wide" id="clock">▶ 00:00</button><button class="mini wide" id="period">1ºT ›</button></div>
     </div>
     <div class="cutbox">
       <button id="cut" class="cutbtn" aria-label="Salvar os últimos segundos">CORTAR<small id="cutsub">últimos 30 s</small></button>
@@ -167,7 +183,15 @@ const BODY = `
 
 <style>
 [hidden]{display:none!important}
-.lbl{display:block;color:var(--muted);margin:.6rem 0}
+.lbl{display:block;color:var(--muted);margin:.8rem 0 .4rem;font-weight:700}
+.opts{display:flex;gap:8px}
+.opt{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);cursor:pointer}
+.opt input{position:absolute;opacity:0}.opt:has(input:checked){border-color:var(--accent);background:rgba(34,197,94,.12)}
+.opt small{color:var(--muted)}
+.sw{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;margin:6px 0;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700}
+.sw input{width:22px;height:22px;accent-color:var(--accent)}
+.gearbox{position:absolute!important;top:calc(env(safe-area-inset-top) + 56px);right:8px;z-index:3;background:rgba(10,13,18,.92);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:220px;color:#fff}
+.gearbox .sw{background:transparent;margin:4px 0}
 .lbl input,.lbl select{display:block;width:100%;min-height:52px;margin-top:4px;border-radius:12px;border:2px solid #2a3442;background:#0f141b;color:var(--fg);font-size:1.1rem;padding:0 12px}
 button.btn{font:inherit;font-weight:800;cursor:pointer}
 #rec{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;z-index:5}
@@ -210,7 +234,7 @@ const SCRIPT = `<script>
 (() => {
 const $ = (id) => document.getElementById(id);
 const SEG_MS = 4000, KEEP_MS = 70000;
-const S = { home: 0, away: 0, period: 1, run: false, el: 0, at: 0 };
+const S = { home: 0, away: 0, period: 1, run: false, el: 0, at: 0, showScore: true, showClock: true, portrait: false };
 const clockMs = () => S.run ? S.el + (Date.now() - S.at) : S.el;
 const fmt = (ms) => { const t = Math.floor(ms / 1000); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 let names = { home: 'Tigres', away: 'Leões' };
@@ -235,20 +259,33 @@ function renderScore() {
 function draw() {
   const cv = $('cv'), ctx = cv.getContext('2d');
   const vw = video.videoWidth || cv.width, vh = video.videoHeight || cv.height;
-  const scale = Math.min(cv.width / vw, cv.height / vh);
+  const scale = Math.max(cv.width / vw, cv.height / vh);
   const w = vw * scale, h = vh * scale;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.drawImage(video, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
-  const fs = Math.round(Math.max(cv.width, cv.height) / 30);
+  // Só o que quem grava ligou: placar, tempo, os dois ou nada.
+  if (!S.showScore && !S.showClock) { raf = requestAnimationFrame(draw); return; }
+  let fs = Math.round(Math.max(cv.width, cv.height) / 30);
   const ab = (s) => (s.length > 10 ? s.slice(0, 9) + '.' : s);
-  const txt = ab(names.home) + ' ' + S.home + ' x ' + S.away + ' ' + ab(names.away) + '  ' + S.period + 'ºT ' + fmt(clockMs());
+  const parts = [];
+  if (S.showScore) parts.push(ab(names.home) + ' ' + S.home + ' x ' + S.away + ' ' + ab(names.away));
+  if (S.showClock) parts.push(S.period + 'ºT ' + fmt(clockMs()));
+  const txt = parts.join('  ');
   ctx.font = 'bold ' + fs + 'px system-ui, sans-serif';
-  const tw = ctx.measureText(txt).width;
+  let tw = ctx.measureText(txt).width;
+  if (tw + fs * 2.2 > cv.width * 0.92) { fs = Math.floor(fs * (cv.width * 0.92) / (tw + fs * 2.2)); ctx.font = 'bold ' + fs + 'px system-ui, sans-serif'; tw = ctx.measureText(txt).width; }
   // canto superior direito: o canto esquerdo fica com os controles da tela
   const x = cv.width - tw - fs * 1.6;
   ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x - fs * .5, fs * .6, tw + fs, fs * 1.7);
   ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, fs * 1.45);
   raf = requestAnimationFrame(draw);
+}
+
+function applyDisplay() {
+  document.querySelectorAll('.sb').forEach((e) => (e.hidden = !S.showScore));
+  document.querySelectorAll('.ck').forEach((e) => (e.hidden = !S.showClock));
+  document.querySelector('.panel').hidden = !S.showScore && !S.showClock;
+  $('liveScore').checked = S.showScore; $('liveClock').checked = S.showClock;
 }
 
 function startSegment() {
@@ -279,6 +316,9 @@ function rotate() {
 async function start() {
   $('err').textContent = '';
   names = { home: $('homeName').value.trim() || 'Casa', away: $('awayName').value.trim() || 'Visitante' };
+  S.showScore = $('showScore').checked; S.showClock = $('showClock').checked;
+  S.portrait = document.querySelector('input[name=fmt]:checked').value === 'portrait';
+  applyDisplay();
   $('cutsub').textContent = 'últimos ' + $('secs').value + ' s';
   mime = pickMime();
   if (mime === null || !navigator.mediaDevices) { $('err').textContent = 'Este navegador não grava vídeo. Use o Chrome (Android) ou o Safari (iPhone).'; return; }
@@ -289,7 +329,8 @@ async function start() {
   video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream;
   await video.play();
   const cv = $('cv');
-  const land = (video.videoWidth || 16) >= (video.videoHeight || 9);
+  // O formato é o escolhido por quem grava (não o da câmera).
+  const land = !S.portrait;
   cv.width = land ? 640 : 360; cv.height = land ? 360 : 640;
   $('start').hidden = true; $('rec').hidden = false;
   draw();
@@ -333,7 +374,7 @@ async function cut(tag) {
     const winStart = Math.max(from, chosen[0].start);
     const fd = new FormData();
     fd.append('meta', JSON.stringify({ seconds, startSec: (winStart - chosen[0].start) / 1000, durationSec: Math.min(seconds, (tapAt - winStart) / 1000),
-      hasAudio, tag: tag || null, homeName: names.home, awayName: names.away, ...snap }));
+      hasAudio, tag: tag || null, homeName: names.home, awayName: names.away, showScore: S.showScore, showClock: S.showClock, ...snap }));
     chosen.forEach((s, i) => fd.append('seg' + i, s.blob, 'seg' + i + (s.blob.type.includes('mp4') ? '.mp4' : '.webm')));
     item.state = 'enviando'; renderStrip();
     const r = await fetch('/demo/rec/clip', { method: 'POST', body: fd });
@@ -398,6 +439,9 @@ $('period').onclick = () => { S.period++; S.run = false; S.el = 0; renderScore()
 $('cut').onclick = () => cut();
 document.querySelectorAll('.tag').forEach((b) => (b.onclick = () => cut(b.dataset.tag)));
 $('go').onclick = start;
+$('gear').onclick = () => ($('gearbox').hidden = !$('gearbox').hidden);
+$('liveScore').onchange = (e) => { S.showScore = e.target.checked; applyDisplay(); };
+$('liveClock').onchange = (e) => { S.showClock = e.target.checked; applyDisplay(); };
 $('stop').onclick = stop;
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && !$('rec').hidden) { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} } });
 })();

@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Text } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { api } from '../api/client';
-import { Button, Field, styles } from '../components/ui';
+import { Button, Field, Icon, Screen, Section, styles } from '../components/ui';
 import { colors } from '../theme';
 import { useSession } from '../state/session';
 
@@ -56,39 +56,58 @@ export default function Login() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <Text style={styles.h1}>Grave o jogo. Corte o lance.</Text>
-      <Text style={[styles.muted, { marginBottom: 16 }]}>Entre com seu celular ou e-mail. Sem senha.</Text>
+    <Screen scroll top>
+      <View style={[styles.row, { marginTop: 12, marginBottom: 20 }]}>
+        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="cut" size={24} color={colors.accentFg} />
+        </View>
+        <Text style={{ color: colors.fg, fontSize: 24, fontWeight: '900' }}>Lance</Text>
+      </View>
+      <Text style={styles.h1}>Grave o jogo.{'\n'}Corte o lance.</Text>
+      <Text style={[styles.muted, { marginBottom: 8 }]}>Entre com seu celular ou e-mail. Sem senha.</Text>
+
       {!sent ? (
         <>
-          <Field
-            label="Servidor (endereço que o backend mostra ao iniciar)"
-            value={server}
-            onChangeText={setServerInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            placeholder="http://192.168.0.10:8080"
-          />
-          <Button title="Testar conexão" variant="ghost" onPress={testServer} disabled={busy || !server} />
-          <Field label="Seu nome (aparece no canal)" value={name} onChangeText={setName} autoComplete="name" />
-          <Field
-            label="Celular com DDD ou e-mail"
-            value={destination}
-            onChangeText={setDestination}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="tel"
-          />
-          <Button title="Receber código" onPress={request} loading={busy} disabled={!destination} />
+          <Section title="Seus dados">
+            <Field label="Seu nome (aparece no canal)" value={name} onChangeText={setName} autoComplete="name" />
+            <Field
+              label="Celular com DDD ou e-mail"
+              value={destination}
+              onChangeText={setDestination}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="tel"
+            />
+            <Button title="Receber código" icon="arrow-forward" onPress={request} loading={busy} disabled={!destination} />
+          </Section>
+          <Section title="Servidor" hint="O endereço que o backend mostra ao iniciar (PC na mesma rede Wi-Fi).">
+            <Field
+              label="Endereço"
+              value={server}
+              onChangeText={setServerInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder="http://192.168.0.10:8080"
+            />
+            <Button title="Testar conexão" icon="wifi" variant="ghost" onPress={testServer} disabled={busy || !server} />
+          </Section>
         </>
       ) : (
-        <>
-          <Field label="Código de 6 dígitos" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} autoComplete="sms-otp" />
-          <Button title="Entrar" onPress={verify} loading={busy} disabled={code.length !== 6} />
+        <Section title="Código" hint={`Enviamos um código para ${destination}.`}>
+          <Field
+            label="Código de 6 dígitos"
+            value={code}
+            onChangeText={setCode}
+            keyboardType="number-pad"
+            maxLength={6}
+            autoComplete="sms-otp"
+            style={{ fontSize: 26, letterSpacing: 8, textAlign: 'center' }}
+          />
+          <Button title="Entrar" icon="log-in-outline" onPress={verify} loading={busy} disabled={code.length !== 6} />
           <Button title="Trocar número" variant="ghost" onPress={() => setSent(false)} />
-        </>
+        </Section>
       )}
-    </ScrollView>
+    </Screen>
   );
 }

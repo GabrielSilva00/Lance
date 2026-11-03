@@ -1,3 +1,4 @@
+import type { DisplaySettings, Orientation } from '../domain/display.js';
 import type { Scoreboard, Team } from '../domain/scoreboard.js';
 import type { ClipTag } from '../domain/titles.js';
 
@@ -49,6 +50,8 @@ export interface Game {
   liveStartedAt: number | null;
   endedAt: number | null;
   scoreboard: Scoreboard;
+  display: DisplaySettings;
+  orientation: Orientation;
   createdAt: number;
 }
 

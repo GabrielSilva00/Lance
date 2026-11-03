@@ -56,6 +56,14 @@ export interface Scoreboard {
   clockUpdatedAtMs: number;
 }
 
+/** O que aparece por cima do vídeo; quem grava decide. */
+export interface DisplaySettings {
+  scoreboard: boolean;
+  clock: boolean;
+}
+
+export type Orientation = 'landscape' | 'portrait';
+
 export interface Game {
   id: string;
   title: string;
@@ -65,6 +73,8 @@ export interface Game {
   visibility: 'public' | 'unlisted' | 'private';
   status: 'scheduled' | 'live' | 'ended';
   scoreboard: Scoreboard;
+  display: DisplaySettings;
+  orientation: Orientation;
   playbackUrl: string;
   shareUrl: string;
   ingest?: { rtmpUrl: string; srtUrl: string; streamKey: string };
@@ -137,8 +147,18 @@ export const api = {
     req<Channel>('PATCH', '/v1/me/channel', patch),
   myGames: () => req<{ games: Game[] }>('GET', '/v1/me/games'),
   channel: (handle: string) => req<{ channel: Channel; games: Game[]; clips: Clip[] }>('GET', `/v1/channels/${handle}`),
-  createGame: (g: { sport: string; homeTeam: Team; awayTeam: Team; visibility: Game['visibility']; pin?: string; title?: string }) =>
-    req<Game>('POST', '/v1/games', g),
+  createGame: (g: {
+    sport: string;
+    homeTeam: Team;
+    awayTeam: Team;
+    visibility: Game['visibility'];
+    pin?: string;
+    title?: string;
+    display?: DisplaySettings;
+    orientation?: Orientation;
+  }) => req<Game>('POST', '/v1/games', g),
+  updateGame: (id: string, patch: { title?: string; display?: DisplaySettings; orientation?: Orientation }) =>
+    req<Game>('PATCH', `/v1/games/${id}`, patch),
   game: (id: string) => req<Game>('GET', `/v1/games/${id}`),
   startGame: (id: string) => req<Game>('POST', `/v1/games/${id}/start`),
   finishGame: (id: string) => req<Game>('POST', `/v1/games/${id}/finish`),

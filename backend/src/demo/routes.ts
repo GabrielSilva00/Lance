@@ -70,7 +70,7 @@ export function registerDemo(app: FastifyInstance, opts: DemoOptions) {
     if (!body || !sig || !safeEqual(sig, expected)) throw new HttpError(404, 'corte não encontrado');
     return JSON.parse(Buffer.from(body, 'base64url').toString()) as ClipToken;
   };
-  const titleOf = (t: ClipToken) => autoClipTitle({ home: HOME, away: AWAY, score: { home: t.h, away: t.a }, tag: t.tag });
+  const titleOf = (t: ClipToken) => autoClipTitle({ home: HOME, away: AWAY, score: null, tag: t.tag });
   const keyOf = (t: ClipToken) => createHash('sha256').update(`${t.s}-${t.e}`).digest('hex').slice(0, 16);
   const baseUrl = (req: FastifyRequest) => `${req.protocol}://${req.host}`;
 
@@ -222,24 +222,19 @@ export function registerDemo(app: FastifyInstance, opts: DemoOptions) {
 
   app.get('/demo', async (req, reply) => {
     const body = `
-<a class="btn" href="/demo/gravar">📹 Sou quem grava: abrir a câmera</a>
-<p class="muted">Abaixo, a visão de quem assiste a uma live de teste.</p>
+<a class="btn ghost" href="/demo/gravar">📹 Sou quem grava: abrir a câmera</a>
 <video id="player" controls playsinline muted autoplay></video>
-<div class="card score"><span>Tigres</span><span class="n" id="home">0</span><span>x</span><span class="n" id="away">0</span><span>Leões</span></div>
-<div class="row">
-  <button class="btn ghost pm" data-side="home" data-d="-1" aria-label="Tirar gol dos Tigres">−</button>
-  <button class="btn ghost" data-side="home" data-d="1">+ Tigres</button>
-  <button class="btn ghost" data-side="away" data-d="1">+ Leões</button>
-  <button class="btn ghost pm" data-side="away" data-d="-1" aria-label="Tirar gol dos Leões">−</button>
-</div>
-<button id="cut" class="cut">CORTAR<small>últimos 30 s</small></button>
+<h1>Tigres x Leões</h1>
+<div class="meta"><span class="pill live">AO VIVO</span><span class="pill">Demonstração</span></div>
+<p class="muted">Você está assistindo. O placar e o tempo são controlados por quem grava; aqui você só assiste e salva os lances.</p>
+<button id="cut" class="cut">CORTAR<small>salvar os últimos 30 s</small></button>
 <div class="row">${[['gol', 'Gol'], ['defesa', 'Defesa'], ['jogada', 'Jogada']].map(([v, l]) => `<button class="btn ghost tag" data-tag="${v}">${l}</button>`).join('')}</div>
 <p id="status" class="muted"></p>
 <h2>Seus cortes</h2>
 <div id="clips" class="grid"></div>
 <p class="muted" style="margin-top:2rem">Demonstração do Lance: uma live de teste fica sempre no ar. Toque em CORTAR e o servidor recorta exatamente os 30 s que você acabou de ver, usando a posição real do seu player. Os cortes ficam salvos só neste navegador.</p>
 <style>
-.row{display:flex;gap:8px}.row .btn{flex:1;min-width:0}.row .pm{flex:0 0 52px}
+.row{display:flex;gap:8px}.row .btn{flex:1;min-width:0}
 button.btn{font:inherit;font-weight:800;cursor:pointer}
 .cut{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:110px;margin:.6rem 0;border-radius:22px;border:5px solid #fff;background:var(--live);color:#fff;font-size:2rem;font-weight:900}
 .cut small{font-size:.9rem;font-weight:700}.cut:active{transform:scale(.97)}
@@ -254,20 +249,18 @@ function playhead(){
   if(hls&&hls.playingDate)return hls.playingDate.getTime();
   if(v.getStartDate){const d=v.getStartDate();if(d&&!isNaN(d.getTime()))return d.getTime()+v.currentTime*1000}
   return null}
-const score={home:0,away:0};
-document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{const s=b.dataset.side;score[s]=Math.max(0,score[s]+Number(b.dataset.d));document.getElementById(s).textContent=score[s]});
 const KEY='lance-demo-clips';
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
 function save(l){try{localStorage.setItem(KEY,JSON.stringify(l.slice(0,30)))}catch(e){}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
 function render(){const el=document.getElementById('clips');const l=load();
-  el.innerHTML=l.length?l.map(c=>'<a class="clip" href="'+esc(c.pageUrl)+'"><img alt="" src="'+esc(c.thumbUrl)+'"><span>'+esc(c.title)+'</span>'+(c.readyMs?'<small>pronto em '+(c.readyMs/1000).toFixed(1).replace('.',',')+' s</small>':'')+'</a>').join(''):'<p class="muted">Nenhum corte ainda.</p>'}
+  el.innerHTML=l.length?l.map(c=>'<a class="clip" href="'+esc(c.pageUrl)+'"><span class="th"><img alt="" src="'+esc(c.thumbUrl)+'"></span><span class="t">'+esc(c.title)+'</span>'+(c.readyMs?'<small>pronto em '+(c.readyMs/1000).toFixed(1).replace('.',',')+' s</small>':'')+'</a>').join(''):'<p class="empty">Nenhum corte ainda. Toque em CORTAR quando sair um lance.</p>'}
 render();
 const status=document.getElementById('status');
 async function cut(tag){
   const t0=Date.now();status.textContent='Salvando o lance…';
   try{
-    const r=await fetch('/demo/clips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({playheadPdtMs:playhead()??undefined,seconds:30,tag,home:score.home,away:score.away})});
+    const r=await fetch('/demo/clips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({playheadPdtMs:playhead()??undefined,seconds:30,tag})});
     if(!r.ok)throw new Error((await r.json()).error||r.status);
     const c=await r.json();const l=load();l.unshift(c);save(l);render();
     status.textContent='Gerando o corte…';

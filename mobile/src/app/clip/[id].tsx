@@ -3,9 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, Share, Text } from 'react-native';
+import { Alert, Share, Text, View } from 'react-native';
 import { api, type Clip } from '../../api/client';
-import { Button, Field, styles } from '../../components/ui';
+import { Button, Card, Field, Icon, Pill, Screen, Section, styles } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { colors } from '../../theme';
 
@@ -64,18 +64,29 @@ export default function ClipScreen() {
     ]);
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16 }}>
-      {clip.videoUrl && <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 12 }} nativeControls />}
-      <Text style={[styles.h2, { marginTop: 12 }]}>{clip.title}</Text>
-      <Button title="⬇ Baixar e compartilhar" onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
-      <Button title="Enviar link" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
-      {channel && (
-        <>
-          <Field label="Título" value={title} onChangeText={setTitle} />
-          <Button title="Salvar título" variant="ghost" onPress={save} disabled={title === clip.title} />
-          <Button title="Apagar corte" variant="danger" onPress={remove} />
-        </>
+    <Screen scroll>
+      {clip.videoUrl ? (
+        <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16, backgroundColor: '#000' }} nativeControls contentFit="contain" />
+      ) : (
+        <Card style={{ alignItems: 'center', paddingVertical: 36 }}>
+          <Icon name="hourglass-outline" size={28} color={colors.muted} />
+          <Text style={[styles.muted, { marginTop: 8 }]}>{clip.status === 'failed' ? 'Não foi possível gerar este corte.' : 'Gerando o corte…'}</Text>
+        </Card>
       )}
-    </ScrollView>
+      <Text style={[styles.h2, { fontSize: 20, marginTop: 14 }]}>{clip.title}</Text>
+      <View style={[styles.row, { marginBottom: 8 }]}>
+        {clip.durationSec != null && <Pill label={`${Math.round(clip.durationSec)} s`} icon="time-outline" />}
+        <Pill label={`${clip.downloads} downloads`} icon="download-outline" />
+      </View>
+      <Button title="Baixar e compartilhar" icon="download-outline" onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
+      <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
+      {channel && (
+        <Section title="Editar">
+          <Field label="Título" value={title} onChangeText={setTitle} />
+          <Button title="Salvar título" icon="checkmark" variant="soft" onPress={save} disabled={title === clip.title} />
+          <Button title="Apagar corte" icon="trash-outline" variant="danger" onPress={remove} />
+        </Section>
+      )}
+    </Screen>
   );
 }

@@ -1,66 +1,88 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { api, type Game } from '../../api/client';
-import { Button, Field, styles } from '../../components/ui';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
+import { api, type DisplaySettings, type Game, type Orientation } from '../../api/client';
+import { Button, Choice, Field, Screen, Section, styles, ToggleRow } from '../../components/ui';
+import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
 import { colors } from '../../theme';
 
 const SPORTS = [
-  ['futsal', 'Futsal'],
-  ['society', 'Society'],
-  ['futebol', 'Campo'],
-  ['volei', 'Vôlei'],
-  ['basquete', 'Basquete'],
-  ['handebol', 'Handebol'],
-  ['beach_tennis', 'Beach tennis'],
+  { value: 'futsal', label: 'Futsal' },
+  { value: 'society', label: 'Society' },
+  { value: 'futebol', label: 'Campo' },
+  { value: 'volei', label: 'Vôlei' },
+  { value: 'basquete', label: 'Basquete' },
+  { value: 'handebol', label: 'Handebol' },
+  { value: 'beach_tennis', label: 'Beach tennis' },
 ] as const;
 
-const VIS: Array<[Game['visibility'], string]> = [
-  ['public', 'Público'],
-  ['unlisted', 'Só com link'],
-  ['private', 'Privado (PIN)'],
-];
+const FORMATS = [
+  { value: 'landscape', label: 'Deitado', icon: 'phone-landscape-outline', hint: 'Jogo inteiro, TV e YouTube' },
+  { value: 'portrait', label: 'Em pé', icon: 'phone-portrait-outline', hint: 'Stories, Reels, TikTok' },
+] as const;
 
-function Chips<T extends string>(p: { options: ReadonlyArray<readonly [T, string]>; value: T; onChange: (v: T) => void }) {
+const VIS = [
+  { value: 'public', label: 'Público', icon: 'globe-outline' },
+  { value: 'unlisted', label: 'Só com link', icon: 'link-outline' },
+  { value: 'private', label: 'Privado (PIN)', icon: 'lock-closed-outline' },
+] as const;
+
+const TEAM_COLORS = ['#22c55e', '#3b82f6', '#ef4444', '#f59e0b', '#a855f7', '#ffffff', '#111827'];
+
+function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-      {p.options.map(([v, label]) => (
+    <View style={[styles.row, { marginTop: -4, marginBottom: 12 }]}>
+      {TEAM_COLORS.map((c) => (
         <Pressable
-          key={v}
-          onPress={() => p.onChange(v)}
+          key={c}
+          onPress={() => p.onChange(c)}
+          accessibilityLabel={`Cor ${c}`}
           style={{
-            paddingHorizontal: 14,
-            minHeight: 44,
-            justifyContent: 'center',
-            borderRadius: 22,
-            borderWidth: 2,
-            borderColor: p.value === v ? colors.accent : colors.border,
+            width: 32,
+            height: 32,
+            borderRadius: 10,
+            backgroundColor: c,
+            borderWidth: p.value === c ? 3 : 1,
+            borderColor: p.value === c ? colors.accent : colors.border,
           }}
-        >
-          <Text style={{ color: colors.fg, fontWeight: '700' }}>{label}</Text>
-        </Pressable>
+        />
       ))}
     </View>
   );
 }
 
 export default function NewGame() {
-  const [sport, setSport] = useState<(typeof SPORTS)[number][0]>('futsal');
+  const [sport, setSport] = useState<string>(DEFAULT_PREFS.sport);
   const [home, setHome] = useState('');
   const [away, setAway] = useState('');
+  const [homeColor, setHomeColor] = useState(TEAM_COLORS[0]!);
+  const [awayColor, setAwayColor] = useState(TEAM_COLORS[1]!);
+  const [orientation, setOrientation] = useState<Orientation>(DEFAULT_PREFS.orientation);
+  const [display, setDisplay] = useState<DisplaySettings>(DEFAULT_PREFS.display);
   const [visibility, setVisibility] = useState<Game['visibility']>('public');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    void loadPrefs().then((p) => {
+      setSport(p.sport);
+      setOrientation(p.orientation);
+      setDisplay(p.display);
+    });
+  }, []);
+
   const create = async () => {
     setBusy(true);
     try {
+      await savePrefs({ sport, orientation, display });
       const g = await api.createGame({
         sport,
-        homeTeam: { name: home || 'Casa' },
-        awayTeam: { name: away || 'Visitante' },
+        homeTeam: { name: home.trim() || 'Casa', color: homeColor },
+        awayTeam: { name: away.trim() || 'Visitante', color: awayColor },
         visibility,
         pin: visibility === 'private' ? pin : undefined,
+        orientation,
+        display,
       });
       router.replace(`/game/${g.id}/record`);
     } catch (e) {
@@ -70,21 +92,62 @@ export default function NewGame() {
     }
   };
 
+  const nothingOnScreen = !display.scoreboard && !display.clock;
+
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16 }}>
-      <Text style={styles.label}>Esporte</Text>
-      <Chips options={SPORTS} value={sport} onChange={setSport} />
-      <Field label="Time da casa" value={home} onChangeText={setHome} placeholder="Casa" />
-      <Field label="Visitante" value={away} onChangeText={setAway} placeholder="Visitante" />
-      <Text style={styles.label}>Quem pode assistir</Text>
-      <Chips options={VIS} value={visibility} onChange={setVisibility} />
-      {visibility === 'private' && (
-        <Field label="PIN para as famílias (4 a 8 números)" value={pin} onChangeText={setPin} keyboardType="number-pad" maxLength={8} />
-      )}
-      <Text style={[styles.muted, { marginBottom: 12 }]}>
-        Jogos de menores: só transmita com autorização dos responsáveis. Prefira "Privado (PIN)".
-      </Text>
-      <Button title="Criar e ir para a câmera" onPress={create} loading={busy} disabled={visibility === 'private' && pin.length < 4} />
-    </ScrollView>
+    <Screen scroll>
+      <Section title="Times">
+        <Field label="Time da casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
+        <ColorPicker value={homeColor} onChange={setHomeColor} />
+        <Field label="Visitante" value={away} onChangeText={setAway} placeholder="Visitante" maxLength={40} />
+        <ColorPicker value={awayColor} onChange={setAwayColor} />
+      </Section>
+
+      <Section title="Esporte">
+        <Choice compact options={SPORTS} value={sport as (typeof SPORTS)[number]['value']} onChange={setSport} />
+      </Section>
+
+      <Section title="Formato do vídeo" hint="Não muda depois que a gravação começa.">
+        <Choice options={FORMATS} value={orientation} onChange={setOrientation} />
+      </Section>
+
+      <Section title="O que aparece no vídeo" hint="Você pode mudar durante a gravação, no botão de ajustes.">
+        <ToggleRow
+          icon="football-outline"
+          title="Placar"
+          hint="Nomes dos times e gols"
+          value={display.scoreboard}
+          onChange={(v) => setDisplay({ ...display, scoreboard: v })}
+        />
+        <ToggleRow
+          icon="timer-outline"
+          title="Tempo de jogo"
+          hint="Cronômetro e período"
+          value={display.clock}
+          onChange={(v) => setDisplay({ ...display, clock: v })}
+        />
+        {nothingOnScreen && <Text style={styles.small}>Vídeo limpo: só a live e os melhores momentos, sem nada por cima.</Text>}
+      </Section>
+
+      <Section title="Quem pode assistir">
+        <Choice compact options={VIS} value={visibility} onChange={setVisibility} />
+        {visibility === 'private' && (
+          <View style={{ marginTop: 12 }}>
+            <Field label="PIN para as famílias (4 a 8 números)" value={pin} onChangeText={setPin} keyboardType="number-pad" maxLength={8} />
+          </View>
+        )}
+        <Text style={[styles.small, { marginTop: 8 }]}>Jogos de menores: só transmita com autorização dos responsáveis. Prefira "Privado (PIN)".</Text>
+      </Section>
+
+      <Button
+        title="Ir para a câmera"
+        icon="videocam"
+        big
+        onPress={create}
+        loading={busy}
+        disabled={visibility === 'private' && pin.length < 4}
+        style={{ marginTop: 24 }}
+      />
+    </Screen>
   );
 }

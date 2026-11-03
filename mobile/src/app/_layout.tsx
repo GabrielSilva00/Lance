@@ -13,13 +13,16 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerTintColor: colors.fg,
+            headerTitleStyle: { fontWeight: '800' },
+            headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.bg },
+            animation: 'slide_from_right',
           }}
         >
-          <Stack.Screen name="index" options={{ title: 'Lance' }} />
-          <Stack.Screen name="login" options={{ title: 'Entrar' }} />
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="game/new" options={{ title: 'Novo jogo' }} />
-          <Stack.Screen name="game/[id]/record" options={{ headerShown: false, orientation: 'landscape' }} />
+          <Stack.Screen name="game/[id]/record" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="channel" options={{ title: 'Meu canal' }} />
           <Stack.Screen name="clip/[id]" options={{ title: 'Corte' }} />
         </Stack>

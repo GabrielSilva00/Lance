@@ -249,6 +249,43 @@ for (const [name, enabled] of variants) {
       expect(ch.games.map((x: { id: string }) => x.id)).not.toContain(g.id);
     });
 
+    it('quem grava escolhe formato e o que aparece; título e página seguem a escolha', async () => {
+      const g = (
+        await app.inject({
+          method: 'POST',
+          url: '/v1/games',
+          headers: rec.auth,
+          payload: { homeTeam: { name: 'Azul', color: '#2563eb' }, awayTeam: { name: 'Branco' }, orientation: 'portrait', display: { scoreboard: false, clock: false } },
+        })
+      ).json();
+      expect(g.orientation).toBe('portrait');
+      expect(g.display).toEqual({ scoreboard: false, clock: false });
+
+      // sem placar nem tempo: nada de placar na página de quem assiste
+      await store.updateGame(g.id, { status: 'live', liveStartedAt: Date.now() });
+      const page1 = (await app.inject({ method: 'GET', url: `/j/${g.id}` })).body;
+      expect(page1).not.toContain('class="card score');
+      expect(page1).toContain('class="portrait"');
+
+      // corte com placar escondido: título sem placar e sem minuto
+      await app.inject({ method: 'PUT', url: `/v1/games/${g.id}/scoreboard`, headers: rec.auth, payload: { home: 3, away: 1, period: 1, clockRunning: true, clockElapsedMs: 600_000 } });
+      const c1 = (await app.inject({ method: 'POST', url: `/v1/games/${g.id}/clips`, headers: rec.auth, payload: { clientTapId: 'tap-display-01', tapAtDeviceMs: Date.now(), source: 'device', tag: 'gol' } })).json();
+      expect(c1.clip.title).toBe('Gol • Azul x Branco');
+
+      // liga só o placar durante a gravação
+      const p = await app.inject({ method: 'PATCH', url: `/v1/games/${g.id}`, headers: rec.auth, payload: { display: { scoreboard: true, clock: false } } });
+      expect(p.json().display).toEqual({ scoreboard: true, clock: false });
+      const page2 = (await app.inject({ method: 'GET', url: `/j/${g.id}` })).body;
+      expect(page2).toContain('class="card score');
+      expect(page2).not.toContain('class="clock"');
+      const c2 = (await app.inject({ method: 'POST', url: `/v1/games/${g.id}/clips`, headers: rec.auth, payload: { clientTapId: 'tap-display-02', tapAtDeviceMs: Date.now(), source: 'device', tag: 'gol' } })).json();
+      expect(c2.clip.title).toBe('Gol • Azul 3 x 1 Branco');
+
+      // só o dono muda
+      const other = await login('outro@exemplo.com', 'Outro');
+      expect((await app.inject({ method: 'PATCH', url: `/v1/games/${g.id}`, headers: other.auth, payload: { orientation: 'landscape' } })).statusCode).toBe(404);
+    });
+
     it('validação: duração inválida e live não iniciada', async () => {
       const g = (
         await app.inject({ method: 'POST', url: '/v1/games', headers: rec.auth, payload: { homeTeam: { name: 'A' }, awayTeam: { name: 'B' } } })

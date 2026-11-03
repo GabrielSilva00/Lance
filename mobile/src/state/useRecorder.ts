@@ -7,7 +7,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { api, ApiError, type Clip, type Game } from '../api/client';
+import { api, ApiError, type Clip, type DisplaySettings, type Game } from '../api/client';
 import { syncClock } from '../lib/clock';
 import { PROFILES, recommend, type Recommendation, type ThermalState } from '../lib/health';
 import { newTapId } from '../lib/ids';
@@ -55,7 +55,7 @@ export interface RecentClip {
   error?: string;
 }
 
-export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean }) {
+export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean; display: DisplaySettings }) {
   const [liveState, setLiveState] = useState<LiveState>('idle');
   const [uplinkKbps, setUplinkKbps] = useState<number | null>(null);
   const [rec, setRec] = useState<Recommendation | null>(null);
@@ -128,7 +128,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
           ...profile,
           segmentMs: SEGMENT_MS,
           directoryUri: dir(`recordings/${game.id}`).uri,
-          orientation: 'landscape',
+          orientation: game.orientation,
         });
         setCameraError(null);
       } catch (e) {
@@ -196,6 +196,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         away: score.away,
         period: score.period,
         clockText: formatClock(elapsedAt(score, Date.now())),
+        showScore: opts.display.scoreboard,
+        showClock: opts.display.clock,
       });
     draw();
     const id = score.clockRunning ? setInterval(draw, 1000) : null;
@@ -214,7 +216,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       if (id) clearInterval(id);
       clearTimeout(t);
     };
-  }, [game, score]);
+  }, [game, score, opts.display.scoreboard, opts.display.clock]);
 
   // ---------- live ----------
   const startLive = useCallback(async () => {

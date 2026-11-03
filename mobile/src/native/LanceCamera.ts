@@ -34,6 +34,9 @@ export interface Overlay {
   clockText: string;
   period: number;
   sponsorText?: string;
+  /** Desligar os dois = vídeo limpo, sem nada por cima. */
+  showScore: boolean;
+  showClock: boolean;
 }
 
 export interface LanceCameraEvents {

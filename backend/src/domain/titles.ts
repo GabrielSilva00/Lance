@@ -17,7 +17,8 @@ const TAG_LABEL: Record<ClipTag, string> = {
 export interface TitleInput {
   home: Team;
   away: Team;
-  score: { home: number; away: number };
+  /** null quando quem grava escondeu o placar. */
+  score: { home: number; away: number } | null;
   period?: number | null;
   minute?: number | null;
   tag?: ClipTag | null;
@@ -27,7 +28,9 @@ export interface TitleInput {
 export function autoClipTitle(t: TitleInput): string {
   const parts = [
     t.tag ? TAG_LABEL[t.tag] : 'Lance',
-    `${t.home.shortName ?? t.home.name} ${t.score.home} x ${t.score.away} ${t.away.shortName ?? t.away.name}`,
+    t.score
+      ? `${t.home.shortName ?? t.home.name} ${t.score.home} x ${t.score.away} ${t.away.shortName ?? t.away.name}`
+      : `${t.home.shortName ?? t.home.name} x ${t.away.shortName ?? t.away.name}`,
   ];
   if (t.minute != null) {
     parts.push(t.period && t.period > 1 ? `${t.period}ºT ${t.minute}'` : `${t.minute}'`);

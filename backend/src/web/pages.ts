@@ -20,6 +20,16 @@ export interface PageMeta {
   url: string;
 }
 
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>',
+  download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>',
+  whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-2-.9-2.9-2.6-.2-.4.2-.4.6-1.2.1-.2 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"/></svg>',
+};
+
+export function icon(name: keyof typeof ICONS): string {
+  return `<span class="ic">${ICONS[name]}</span>`;
+}
+
 export function layout(meta: PageMeta, body: string, scripts = ''): string {
   return `<!doctype html>
 <html lang="pt-BR">
@@ -33,40 +43,101 @@ export function layout(meta: PageMeta, body: string, scripts = ''): string {
 ${meta.description ? `<meta property="og:description" content="${esc(meta.description)}">` : ''}
 ${meta.image ? `<meta property="og:image" content="${esc(meta.image)}">` : ''}
 ${meta.video ? `<meta property="og:video" content="${esc(meta.video)}"><meta property="og:video:type" content="video/mp4">` : ''}
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#07090d">
 <style>
-:root{--bg:#0b0f14;--card:#151b23;--fg:#f4f7fb;--muted:#9aa7b6;--accent:#22c55e;--live:#ef4444}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:860px;margin:0 auto;padding:16px}
-a{color:inherit}h1{font-size:1.35rem;margin:.5rem 0}
-.muted{color:var(--muted)}.card{background:var(--card);border-radius:14px;padding:12px}
-video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9}
-.btn{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;min-height:56px;border:0;border-radius:14px;
- background:var(--accent);color:#04120a;font-weight:800;font-size:1.1rem;text-decoration:none;margin:.5rem 0}
-.btn.secondary{background:#25d366}.btn.ghost{background:transparent;color:var(--fg);border:2px solid #2a3442}
-.score{display:flex;justify-content:center;align-items:center;gap:1rem;font-weight:800;font-size:1.4rem;padding:.6rem}
-.score .n{font-size:2rem;min-width:2ch;text-align:center}.live{color:var(--live);font-weight:800}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
-.clip{display:block;text-decoration:none}.clip img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#000}
-.clip span{display:block;font-size:.85rem;margin-top:.25rem}
-input{width:100%;min-height:52px;font-size:1.3rem;border-radius:12px;border:2px solid #2a3442;background:#0f141b;color:var(--fg);padding:0 12px;text-align:center;letter-spacing:.3em}
+:root{--bg:#07090d;--card:#10151c;--card2:#161d27;--line:#232c38;--fg:#f5f7fa;--muted:#8b98a9;
+ --accent:#22c55e;--accent-fg:#03140a;--live:#ef4444;--wa:#25d366;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 500px at 50% -200px,#12301f 0%,var(--bg) 60%) fixed,var(--bg);color:var(--fg);
+ font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:12px 16px;
+ background:rgba(7,9,13,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:900;letter-spacing:.02em;text-decoration:none;font-size:1.05rem}
+.mark{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font-weight:900}
+main{max-width:880px;margin:0 auto;padding:16px 16px 48px}
+a{color:inherit}
+h1{font-size:1.4rem;line-height:1.25;margin:.75rem 0 .25rem}
+h2{font-size:1.05rem;margin:1.6rem 0 .6rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+video{display:block;width:100%;border-radius:var(--radius);background:#000;aspect-ratio:16/9;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+video.portrait{aspect-ratio:9/16;max-height:78vh;width:auto;max-width:100%;margin:0 auto}
+.ic{display:inline-flex;width:1.25em;height:1.25em}.ic svg{width:100%;height:100%}
+.btn{display:flex;align-items:center;justify-content:center;gap:.55rem;width:100%;min-height:56px;border:0;border-radius:14px;
+ background:var(--accent);color:var(--accent-fg);font-weight:800;font-size:1.05rem;text-decoration:none;margin:.55rem 0;cursor:pointer;font-family:inherit}
+.btn:active{transform:scale(.98)}
+.btn.secondary{background:var(--wa);color:#05210f}.btn.ghost{background:transparent;color:var(--fg);border:1.5px solid var(--line)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:800;letter-spacing:.04em;
+ background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+.pill.live{background:var(--live);color:#fff;border-color:transparent}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:14px 16px;margin-top:12px}
+.score .team{display:flex;align-items:center;gap:8px;font-weight:800;min-width:0}
+.score .team span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score .team.away{justify-content:flex-end;text-align:right}
+.score .dot{flex:0 0 12px;height:12px;border-radius:4px;background:var(--muted)}
+.score .mid{display:flex;flex-direction:column;align-items:center}
+.score .nums{display:flex;align-items:center;gap:10px;font-size:2rem;font-weight:900;font-variant-numeric:tabular-nums}
+.score .nums i{font-style:normal;color:var(--muted);font-size:1.2rem}
+.score .clock{font-size:.85rem;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+.score.compact{grid-template-columns:1fr}.score.compact .clock{font-size:1rem}
+.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:.4rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.clip{display:block;text-decoration:none;border-radius:14px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.clip .th{position:relative;display:block}
+.clip img,.clip video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;border-radius:0;box-shadow:none}
+.clip .play{position:absolute;inset:0;display:grid;place-items:center}
+.clip .play .ic{width:42px;height:42px;padding:9px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
+.clip .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);color:#fff;font-size:.72rem;font-weight:700;padding:2px 6px;border-radius:6px}
+.clip span.t{display:block;font-size:.85rem;font-weight:600;padding:8px 10px 10px;line-height:1.3}
+.clip small{display:block;padding:0 10px 10px;color:var(--muted)}
+.grid .empty{grid-column:1/-1}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:var(--radius)}
+input{width:100%;min-height:56px;font-size:1.4rem;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--fg);padding:0 12px;text-align:center;letter-spacing:.3em}
+footer{margin-top:40px;text-align:center;color:var(--muted);font-size:.8rem}
 </style>
 </head>
-<body><main>${body}</main>${scripts}</body></html>`;
+<body><header class="top"><a class="brand" href="/"><span class="mark">L</span>Lance</a></header>
+<main>${body}<footer>Lance · gravado com o celular, cortado na hora</footer></main>${scripts}</body></html>`;
 }
 
 function whatsappLink(text: string, url: string): string {
   return `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`;
 }
 
+function fmtClock(ms: number): string {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Placar de quem assiste: só leitura e só com o que quem grava liberou.
+ * Retorna '' quando placar e tempo estão escondidos.
+ */
+export function scoreCard(game: Game): string {
+  const { scoreboard: showScore, clock: showClock } = game.display;
+  if (!showScore && !showClock) return '';
+  const sb = game.scoreboard;
+  const elapsed = sb.clockRunning ? sb.clockElapsedMs + (Date.now() - sb.clockUpdatedAtMs) : sb.clockElapsedMs;
+  const clock = showClock ? `<span class="clock" data-clock>${sb.period}ºT · ${fmtClock(elapsed)}</span>` : '';
+  if (!showScore) return `<div class="card score compact" data-score><div class="mid">${clock}</div></div>`;
+  const dot = (c?: string) => `<i class="dot" style="background:${esc(c ?? '#8b98a9')}"></i>`;
+  return `<div class="card score" data-score>
+  <div class="team">${dot(game.homeTeam.color)}<span>${esc(game.homeTeam.name)}</span></div>
+  <div class="mid"><div class="nums"><b data-home>${sb.home}</b><i>x</i><b data-away>${sb.away}</b></div>${clock}</div>
+  <div class="team away"><span>${esc(game.awayTeam.name)}</span>${dot(game.awayTeam.color)}</div>
+</div>`;
+}
+
 async function clipGrid(ctx: Ctx, clips: Clip[]): Promise<string> {
-  if (clips.length === 0) return '<p class="muted">Nenhum corte ainda.</p>';
+  if (clips.length === 0) return '<p class="empty">Nenhum corte ainda. Os melhores lances aparecem aqui.</p>';
   const views = await Promise.all(clips.map((c) => clipView(ctx, c)));
   return `<div class="grid">${views
     .map(
       (c) => `<a class="clip" href="/k/${esc(c.id)}">
-  <img loading="lazy" alt="" src="${esc(c.thumbUrl ?? '')}">
-  <span>${esc(c.title)}</span></a>`,
+  <span class="th"><img loading="lazy" alt="" src="${esc(c.thumbUrl ?? '')}"><span class="play">${icon('play')}</span>${c.durationSec ? `<span class="dur">${fmtClock(c.durationSec * 1000).replace(/^0/, '')}</span>` : ''}</span>
+  <span class="t">${esc(c.title)}</span></a>`,
     )
     .join('')}</div>`;
 }
@@ -98,13 +169,14 @@ export function registerPages(app: FastifyInstance, ctx: Ctx) {
     const v = await clipView(ctx, clip);
     const pin = (req.query as { pin?: string }).pin;
     const pinQ = pin ? `?pin=${encodeURIComponent(pin)}` : '';
+    const portrait = game.orientation === 'portrait' ? ' class="portrait"' : '';
     const body =
       clip.status === 'ready'
-        ? `<video src="${esc(v.videoUrl)}" poster="${esc(v.thumbUrl ?? '')}" controls playsinline preload="metadata"></video>
+        ? `<video${portrait} src="${esc(v.videoUrl)}" poster="${esc(v.thumbUrl ?? '')}" controls playsinline preload="metadata"></video>
 <h1>${esc(clip.title)}</h1>
-<p class="muted"><a href="/j/${esc(game.id)}${pinQ}">${esc(game.title)}</a></p>
-<a class="btn" href="/v1/clips/${esc(clip.id)}/download${pinQ}" download>⬇ Baixar vídeo (MP4)</a>
-${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(clip.title, url))}">Enviar no WhatsApp</a>` : ''}`
+<div class="meta"><a class="pill" href="/j/${esc(game.id)}${pinQ}">${esc(game.title)}</a>${clip.durationSec ? `<span class="pill">${Math.round(clip.durationSec)} s</span>` : ''}</div>
+<a class="btn" href="/v1/clips/${esc(clip.id)}/download${pinQ}" download>${icon('download')} Baixar vídeo (MP4)</a>
+${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(clip.title, url))}">${icon('whatsapp')} Enviar no WhatsApp</a>` : ''}`
         : `<h1>${esc(clip.title)}</h1><p class="muted">${clip.status === 'failed' ? 'Não foi possível gerar este corte.' : 'Gerando o corte… a página atualiza sozinha.'}</p>`;
     const refresh = clip.status === 'pending' || clip.status === 'processing' ? '<script>setTimeout(()=>location.reload(),2000)</script>' : '';
     return html(
@@ -126,15 +198,17 @@ ${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappL
     const clips = await store.listClipsByGame(game.id, { readyOnly: true, limit: 60 });
     const sb = game.scoreboard;
     const status =
-      game.status === 'live' ? '<span class="live">● AO VIVO</span>' : game.status === 'ended' ? '<span class="muted">Encerrado</span>' : '<span class="muted">Em breve</span>';
+      game.status === 'live' ? '<span class="pill live">AO VIVO</span>' : game.status === 'ended' ? '<span class="pill">Encerrado</span>' : '<span class="pill">Em breve</span>';
+    const portrait = game.orientation === 'portrait' ? ' class="portrait"' : '';
     const body = `
-${game.status === 'live' ? `<video id="player" controls playsinline muted autoplay></video>` : ''}
+${game.status === 'live' ? `<video id="player"${portrait} controls playsinline muted autoplay></video>` : ''}
 <h1>${esc(game.title)}</h1>
-<div class="card score"><span>${esc(game.homeTeam.name)}</span><span class="n">${sb.home}</span><span>x</span><span class="n">${sb.away}</span><span>${esc(game.awayTeam.name)}</span></div>
-<p>${status}</p>
-${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(game.title, url))}">Chamar a família no WhatsApp</a>` : ''}
-<h2>Cortes</h2>
+<div class="meta">${status}</div>
+${scoreCard(game)}
+${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(game.title, url))}">${icon('whatsapp')} Chamar a família no WhatsApp</a>` : ''}
+<h2>Melhores momentos</h2>
 ${await clipGrid(ctx, clips)}`;
+    // Placar e tempo só leitura: atualizados a partir do servidor, nunca editáveis aqui.
     const scripts =
       game.status === 'live'
         ? `<script src="${HLS_JS}"></script>
@@ -142,11 +216,19 @@ ${await clipGrid(ctx, clips)}`;
 const v=document.getElementById('player');const src=${JSON.stringify(src)};
 if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=src}
 else if(window.Hls&&Hls.isSupported()){const h=new Hls({lowLatencyMode:true,liveSyncDurationCount:2});h.loadSource(src);h.attachMedia(v)}
-setInterval(()=>fetch(location.pathname.replace('/j/','/v1/games/')+location.search).then(r=>r.json()).then(g=>{
- const n=document.querySelectorAll('.score .n');n[0].textContent=g.scoreboard.home;n[1].textContent=g.scoreboard.away}).catch(()=>{}),5000);
+let g=${JSON.stringify({ scoreboard: sb, display: game.display })};let at=Date.now();
+const pad=(n)=>String(n).padStart(2,'0');
+function paint(){const s=g.scoreboard;const el=document.querySelector('[data-clock]');
+ const ms=s.clockRunning?s.clockElapsedMs+(Date.now()-at)+(at-s.clockUpdatedAtMs):s.clockElapsedMs;const t=Math.max(0,Math.floor(ms/1000));
+ if(el&&g.display.clock)el.textContent=s.period+'ºT · '+pad(Math.floor(t/60))+':'+pad(t%60);
+ const h=document.querySelector('[data-home]'),a=document.querySelector('[data-away]');if(h&&a){h.textContent=s.home;a.textContent=s.away}}
+setInterval(paint,1000);
+setInterval(()=>fetch(location.pathname.replace('/j/','/v1/games/')+location.search).then(r=>r.json()).then(n=>{
+ const changed=n.display.scoreboard!==g.display.scoreboard||n.display.clock!==g.display.clock;g=n;at=Date.now();if(changed)location.reload();paint()}).catch(()=>{}),5000);
 </script>`
         : '';
-    return html(reply, 200, layout({ title: game.title, description: `${sb.home} x ${sb.away}`, url }, body, scripts));
+    const desc = game.display.scoreboard ? `${game.homeTeam.name} ${sb.home} x ${sb.away} ${game.awayTeam.name}` : game.title;
+    return html(reply, 200, layout({ title: game.title, description: desc, url }, body, scripts));
   });
 
   app.get('/c/:handle', async (req, reply) => {
@@ -157,9 +239,11 @@ setInterval(()=>fetch(location.pathname.replace('/j/','/v1/games/')+location.sea
       store.listClipsByChannel(channel.id, { publicOnly: true, limit: 60 }),
     ]);
     const live = games.filter((g: Game) => g.status === 'live');
-    const body = `<h1>${esc(channel.name)}</h1><p class="muted">@${esc(channel.handle)}${channel.bio ? ` · ${esc(channel.bio)}` : ''}</p>
-${live.map((g) => `<a class="btn" href="/j/${esc(g.id)}">● Ao vivo: ${esc(g.title)}</a>`).join('')}
-<h2>Cortes</h2>${await clipGrid(ctx, clips)}`;
+    const initials = channel.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase();
+    const body = `<div class="meta" style="gap:14px;margin-top:8px"><span class="mark" style="width:56px;height:56px;border-radius:16px;font-size:1.3rem">${esc(initials)}</span>
+<div><h1 style="margin:0">${esc(channel.name)}</h1><p class="muted" style="margin:0">@${esc(channel.handle)}${channel.bio ? ` · ${esc(channel.bio)}` : ''}</p></div></div>
+${live.map((g) => `<a class="btn" href="/j/${esc(g.id)}"><span class="pill live">AO VIVO</span> ${esc(g.title)}</a>`).join('')}
+<h2>Melhores momentos</h2>${await clipGrid(ctx, clips)}`;
     return html(reply, 200, layout({ title: channel.name, description: `Cortes de @${channel.handle}`, url: `${base}/c/${channel.handle}` }, body));
   });
 }
