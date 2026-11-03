@@ -4,12 +4,12 @@ import { FlatList, Image, Pressable, Share, Text, View } from 'react-native';
 import { api, getApiUrl, type Clip } from '../api/client';
 import { Avatar, Button, Card, Icon, Screen, styles } from '../components/ui';
 import { useSession } from '../state/session';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 
 function Stat(p: { value: number; label: string }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={{ color: colors.fg, fontSize: 22, fontWeight: '900' }}>{p.value}</Text>
+      <Text style={{ color: colors.fg, fontSize: 28, fontFamily: fonts.display }}>{p.value}</Text>
       <Text style={styles.small}>{p.label}</Text>
     </View>
   );
@@ -18,7 +18,7 @@ function Stat(p: { value: number; label: string }) {
 function ClipTile({ clip }: { clip: Clip }) {
   return (
     <Pressable style={({ pressed }) => [{ flex: 1, marginVertical: 6 }, pressed && { opacity: 0.7 }]} onPress={() => router.push(`/clip/${clip.id}`)}>
-      <View style={{ borderRadius: 14, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+      <View style={{ borderRadius: 6, overflow: 'hidden', backgroundColor: colors.surface }}>
         <View>
           {clip.thumbUrl ? (
             <Image source={{ uri: clip.thumbUrl }} style={{ aspectRatio: 16 / 9 }} />
@@ -26,8 +26,8 @@ function ClipTile({ clip }: { clip: Clip }) {
             <View style={{ aspectRatio: 16 / 9, backgroundColor: '#000' }} />
           )}
           <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,.55)', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="play" size={18} color="#fff" />
+            <View style={{ width: 36, height: 36, borderRadius: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="play" size={18} color={colors.accentInk} />
             </View>
           </View>
         </View>

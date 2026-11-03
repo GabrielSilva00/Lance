@@ -1,10 +1,28 @@
+import { Barlow_400Regular } from '@expo-google-fonts/barlow/400Regular';
+import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
+import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
+import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { BarlowCondensed_800ExtraBold_Italic } from '@expo-google-fonts/barlow-condensed/800ExtraBold_Italic';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../state/session';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 
 export default function RootLayout() {
+  const [loaded] = useFonts({
+    Barlow_400Regular,
+    Barlow_500Medium,
+    Barlow_600SemiBold,
+    BarlowCondensed_600SemiBold,
+    BarlowCondensed_700Bold,
+    BarlowCondensed_800ExtraBold_Italic,
+  });
+  if (!loaded) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+
   return (
     <SafeAreaProvider>
       <SessionProvider>
@@ -13,7 +31,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
             headerTintColor: colors.fg,
-            headerTitleStyle: { fontWeight: '800' },
+            headerTitleStyle: { fontFamily: fonts.heading, fontSize: 20 },
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.bg },
             animation: 'slide_from_right',
@@ -21,12 +39,12 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="game/new" options={{ title: 'Novo jogo' }} />
+          <Stack.Screen name="game/new" options={{ title: 'NOVO JOGO' }} />
           <Stack.Screen name="game/[id]/record" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="channel" options={{ title: 'Meu canal' }} />
-          <Stack.Screen name="clip/[id]" options={{ title: 'Corte' }} />
-          <Stack.Screen name="plans" options={{ title: 'Planos' }} />
-          <Stack.Screen name="pix/[id]" options={{ title: 'Pagar com Pix' }} />
+          <Stack.Screen name="channel" options={{ title: 'CORTES' }} />
+          <Stack.Screen name="clip/[id]" options={{ title: 'CORTE' }} />
+          <Stack.Screen name="plans" options={{ title: 'PLANOS' }} />
+          <Stack.Screen name="pix/[id]" options={{ title: 'PIX' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

@@ -11,8 +11,8 @@ import java.io.File
 
 /**
  * Ponte JS ↔ câmera. Contrato em src/native/LanceCamera.ts.
- * Android: CameraX (preview + gravação em pedaços + placar no vídeo).
- * Live RTMP/SRT ainda não implementada (supportsLive = false).
+ * Android: RootEncoder (preview, placar no vídeo, gravação em pedaços e
+ * live RTMP/RTMPS para YouTube, Instagram, Facebook ou outro servidor).
  */
 class LanceCameraModule : Module() {
   private val context: Context
@@ -22,7 +22,7 @@ class LanceCameraModule : Module() {
     Name("LanceCamera")
     Events("onSegment", "onLiveState", "onThermal", "onError")
 
-    Constant("supportsLive") { false }
+    Constant("supportsLive") { true }
 
     AsyncFunction("startSession") { opts: Map<String, Any?>, promise: Promise ->
       val activity = appContext.currentActivity
@@ -57,14 +57,23 @@ class LanceCameraModule : Module() {
       if (s == null) promise.resolve(null) else s.flushSegment { info -> promise.resolve(info) }
     }
 
-    AsyncFunction("startLive") { _: String, _: Int, promise: Promise ->
-      promise.reject(CodedException("ERR_LIVE_UNAVAILABLE", "A live ainda não está disponível no Android. Os cortes funcionam pelo celular.", null))
+    // url completa (servidor + chave), ex.: rtmp://a.rtmp.youtube.com/live2/CHAVE
+    AsyncFunction("startLive") { url: String, bitrateKbps: Int, promise: Promise ->
+      val s = CameraRegistry.session
+      if (s == null) {
+        promise.reject(CodedException("ERR_NO_SESSION", "Abra a câmera antes de iniciar a live", null))
+      } else {
+        s.startLive(url, bitrateKbps)
+        promise.resolve(null)
+      }
     }
-    AsyncFunction("stopLive") { }
-    Function("setLiveBitrate") { _: Int -> }
+    AsyncFunction("stopLive") { CameraRegistry.session?.stopLive() }
+    Function("setLiveBitrate") { kbps: Int -> CameraRegistry.session?.setLiveBitrate(kbps) }
 
     Function("setOverlay") { overlay: Map<String, Any?> ->
-      CameraRegistry.overlay = ScoreOverlay.from(overlay)
+      val o = ScoreOverlay.from(overlay)
+      CameraRegistry.overlay = o
+      CameraRegistry.session?.setOverlay(o)
     }
 
     // trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início).

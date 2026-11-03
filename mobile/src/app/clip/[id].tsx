@@ -90,7 +90,7 @@ export default function ClipScreen() {
   return (
     <Screen scroll>
       {clip.videoUrl ? (
-        <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 16, backgroundColor: '#000' }} nativeControls contentFit="contain" />
+        <VideoView player={player} style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 6, backgroundColor: '#000' }} nativeControls contentFit="contain" />
       ) : (
         <Card style={{ alignItems: 'center', paddingVertical: 36 }}>
           <Icon name="hourglass-outline" size={28} color={colors.muted} />

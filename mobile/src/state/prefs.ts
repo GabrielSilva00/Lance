@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import type { DisplaySettings, GameMode, Orientation } from '../api/client';
+import type { LivePlatform } from './liveTargets';
 
 /** Últimas escolhas de quem grava, usadas no "Gravar agora". */
 export interface RecorderPrefs {
@@ -7,6 +8,8 @@ export interface RecorderPrefs {
   display: DisplaySettings;
   sport: string;
   mode: GameMode;
+  /** Para onde a live vai (modo "Gravar e transmitir"). */
+  livePlatform: LivePlatform;
 }
 
 const KEY = 'lance.prefs';
@@ -16,6 +19,7 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   display: { scoreboard: true, clock: true },
   sport: 'futsal',
   mode: 'record',
+  livePlatform: 'youtube',
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {

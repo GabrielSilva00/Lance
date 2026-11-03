@@ -1,40 +1,42 @@
 package app.lance.camera
 
 import android.content.Context
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.ViewGroup
-import androidx.camera.view.PreviewView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 
-/** Preview da câmera. A sessão (CaptureSession) é quem liga a câmera. */
+/** Preview da câmera (SurfaceView do RootEncoder). A sessão é quem liga a câmera. */
 class LanceCameraView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
-  private val preview = PreviewView(context).apply {
+  private val surface = SurfaceView(context).apply {
     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    scaleType = PreviewView.ScaleType.FIT_CENTER
-    // COMPATIBLE (TextureView) se comporta melhor dentro da hierarquia do React Native.
-    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
   }
 
   init {
-    addView(preview)
-  }
+    addView(surface)
+    surface.holder.addCallback(object : SurfaceHolder.Callback {
+      override fun surfaceCreated(holder: SurfaceHolder) {
+        CameraRegistry.previewView = surface
+      }
 
-  override fun onAttachedToWindow() {
-    super.onAttachedToWindow()
-    CameraRegistry.previewView = preview
-  }
+      override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        CameraRegistry.session?.previewResized(width, height)
+      }
 
-  override fun onDetachedFromWindow() {
-    if (CameraRegistry.previewView === preview) CameraRegistry.previewView = null
-    super.onDetachedFromWindow()
+      override fun surfaceDestroyed(holder: SurfaceHolder) {
+        CameraRegistry.session?.detachPreview(surface)
+        if (CameraRegistry.previewView === surface) CameraRegistry.previewView = null
+      }
+    })
   }
 
   // O React Native não faz layout de views nativas filhas; mede manualmente.
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    preview.measure(
+    surface.measure(
       MeasureSpec.makeMeasureSpec(r - l, MeasureSpec.EXACTLY),
       MeasureSpec.makeMeasureSpec(b - t, MeasureSpec.EXACTLY),
     )
-    preview.layout(0, 0, r - l, b - t)
+    surface.layout(0, 0, r - l, b - t)
   }
 }

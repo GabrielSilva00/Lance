@@ -1,6 +1,6 @@
 package app.lance.camera
 
-import androidx.camera.view.PreviewView
+import android.view.SurfaceView
 
 /** Liga a sessão ativa ao preview da tela, em qualquer ordem que cheguem. */
 internal object CameraRegistry {
@@ -12,7 +12,7 @@ internal object CameraRegistry {
       previewView?.let { value?.attachPreview(it) }
     }
 
-  var previewView: PreviewView? = null
+  var previewView: SurfaceView? = null
     set(value) {
       field = value
       if (value != null) session?.attachPreview(value)

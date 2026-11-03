@@ -67,6 +67,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
   const [recent, setRecent] = useState<RecentClip[]>([]);
   const [bufferedMs, setBufferedMs] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  /** Aviso da live (ex.: chave recusada, reconectando). */
+  const [liveMessage, setLiveMessage] = useState<string | null>(null);
   /** Quando a câmera começou a gravar (para o cronômetro de REC). */
   const [recordingSince, setRecordingSince] = useState<number | null>(null);
 
@@ -118,6 +120,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       LanceCamera.addListener('onLiveState', (e) => {
         setLiveState(e.state);
         setUplinkKbps(e.uplinkKbps);
+        setLiveMessage(e.message ?? null);
         if (e.state === 'live') void queue.flush(send);
       }),
       LanceCamera.addListener('onThermal', (e) => (thermal.current = e.state)),
@@ -181,7 +184,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         opts.saverMode,
       );
       setRec(r);
-      if (liveRef.current === 'live') LanceCamera.setLiveBitrate(r.liveKbps);
+      // Teto do bitrate da live pelo calor/bateria; a adaptação à internet é feita no nativo.
+      if (liveRef.current === 'live') LanceCamera.setLiveBitrate(PROFILES[r.recordProfile].liveKbps);
       void queue.flush(send);
     };
     void tick();
@@ -228,11 +232,17 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
   }, [game, score, opts.display.scoreboard, opts.display.clock]);
 
   // ---------- live ----------
-  const startLive = useCallback(async () => {
-    if (!game?.ingest) return;
-    await api.startGame(game.id).catch(() => {});
-    await LanceCamera.startLive(game.ingest.rtmpUrl, rec?.liveKbps ?? 2500);
-  }, [game, rec]);
+  /** url = servidor + chave do destino (YouTube, Instagram, Facebook…). */
+  const startLive = useCallback(
+    async (url: string) => {
+      if (!game) return;
+      setLiveState('connecting');
+      await api.startGame(game.id).catch(() => {});
+      const cap = PROFILES[rec?.recordProfile ?? (opts.saverMode ? '720p30' : '1080p30')].liveKbps;
+      await LanceCamera.startLive(url, cap);
+    },
+    [game, rec, opts.saverMode],
+  );
 
   const stopLive = useCallback(() => LanceCamera.stopLive(), []);
 
@@ -244,7 +254,9 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       const clientTapId = newTapId();
       setRecent((l) => [{ tapId: clientTapId, clip: null, state: 'salvando' as const }, ...l].slice(0, 10));
 
-      const live = liveRef.current === 'live';
+      // A live vai para YouTube/Instagram (não para o servidor do Lance): o corte
+      // sempre sai da gravação do próprio celular.
+      const live = false;
       let localUri: string | undefined;
       if (!live) {
         // Sem live: o corte sai do buffer do próprio aparelho. Primeiro fecha o
@@ -330,5 +342,5 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
     setRecordingSince(null);
   }, []);
 
-  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince };
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince, liveMessage };
 }

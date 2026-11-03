@@ -4,7 +4,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { api, formatBRL, type MyPlan, type ProductId } from '../api/client';
 import { Button, Card, Icon, Pill, Screen, styles, type IconName } from '../components/ui';
 import { startCheckout } from '../state/checkout';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 
 const PLAN_NAME = { free: 'Grátis', pro: 'Pro', team: 'Time' } as const;
 
@@ -12,7 +12,7 @@ function Feature(p: { icon: IconName; text: string; on?: boolean }) {
   return (
     <View style={[styles.row, { marginVertical: 3 }]}>
       <Icon name={p.icon} size={16} color={p.on === false ? colors.muted : colors.accent} />
-      <Text style={[styles.p, { fontSize: 14, fontWeight: '500', flex: 1 }, p.on === false && { color: colors.muted }]}>{p.text}</Text>
+      <Text style={[styles.p, { fontSize: 14, fontFamily: fonts.bodyMedium, flex: 1 }, p.on === false && { color: colors.muted }]}>{p.text}</Text>
     </View>
   );
 }
@@ -34,7 +34,7 @@ function PlanCard(p: {
         <Text style={[styles.h2, { marginVertical: 0, fontSize: 20 }]}>{p.title}</Text>
         {p.current ? <Pill label="SEU PLANO" tone="accent" /> : p.highlight ? <Pill label="MAIS ESCOLHIDO" tone="accent" /> : null}
       </View>
-      <Text style={{ color: colors.fg, fontSize: 26, fontWeight: '900', marginTop: 6 }}>{p.price}</Text>
+      <Text style={{ color: colors.fg, fontSize: 38, fontFamily: fonts.display, marginTop: 6 }}>{p.price}</Text>
       {p.sub && <Text style={styles.small}>{p.sub}</Text>}
       <View style={{ marginTop: 10 }}>
         {p.features.map((f) => (
@@ -87,7 +87,7 @@ export default function Plans() {
 
   return (
     <Screen scroll>
-      <Card style={{ backgroundColor: colors.card2 }}>
+      <Card style={{ backgroundColor: colors.surface2 }}>
         <Text style={styles.small}>Seu plano</Text>
         <Text style={[styles.h1, { fontSize: 24 }]}>
           {PLAN_NAME[me.plan]}

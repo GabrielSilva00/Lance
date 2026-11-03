@@ -1,48 +1,44 @@
-import { Link, Redirect, router, useFocusEffect } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, type Game, type MyPlan } from '../api/client';
-import { Avatar, Button, Card, Icon, Pill, Screen, styles } from '../components/ui';
-import { loadPrefs } from '../state/prefs';
+import { Avatar, Divider, Icon, Screen, styles, Wordmark } from '../components/ui';
 import { offerUpgrade } from '../state/checkout';
+import { loadPrefs } from '../state/prefs';
 import { useSession } from '../state/session';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 
-const SPORT_ICON: Record<string, 'football-outline' | 'basketball-outline' | 'tennisball-outline'> = {
-  basquete: 'basketball-outline',
-  volei: 'tennisball-outline',
-  beach_tennis: 'tennisball-outline',
-};
+const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
-function GameCard({ game }: { game: Game }) {
+function GameRow({ game }: { game: Game & { createdAt?: number } }) {
+  const d = new Date(game.createdAt ?? Date.now());
+  const status = game.status === 'live' ? (game.mode === 'live' ? 'AO VIVO' : 'GRAVANDO') : game.status === 'ended' ? 'ENCERRADO' : 'NOVO';
   return (
-    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} style={({ pressed }) => pressed && { opacity: 0.7 }}>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.card2, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={SPORT_ICON[game.sport] ?? 'football-outline'} color={colors.muted} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={styles.p} numberOfLines={1}>
-            {game.title}
-          </Text>
-          <View style={[styles.row, { gap: 6 }]}>
-            {game.status === 'live' ? <Pill label="AO VIVO" tone="live" /> : <Pill label={game.status === 'ended' ? 'Encerrado' : 'Agendado'} />}
-            <Pill label={game.orientation === 'portrait' ? 'Em pé' : 'Deitado'} icon={game.orientation === 'portrait' ? 'phone-portrait-outline' : 'phone-landscape-outline'} />
-          </View>
-        </View>
-        {game.display.scoreboard && (
-          <Text style={{ color: colors.fg, fontWeight: '900', fontSize: 20, fontVariant: ['tabular-nums'] }}>
-            {game.scoreboard.home} x {game.scoreboard.away}
-          </Text>
-        )}
-        <Icon name="chevron-forward" color={colors.muted} />
-      </Card>
+    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} style={({ pressed }) => [s.gameRow, pressed && { opacity: 0.6 }]}>
+      <View style={s.date}>
+        <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
+        <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.gameTitle} numberOfLines={1}>
+          {game.title}
+        </Text>
+        <Text style={[s.gameMeta, game.status === 'live' && { color: colors.rec }]}>
+          {status} · {game.orientation === 'portrait' ? 'EM PÉ' : 'DEITADO'}
+          {game.mode === 'live' ? ' · LIVE' : ''}
+        </Text>
+      </View>
+      {game.display.scoreboard && (
+        <Text style={s.score}>
+          {game.scoreboard.home}-{game.scoreboard.away}
+        </Text>
+      )}
     </Pressable>
   );
 }
 
 export default function Home() {
-  const { ready, user, channel, offline } = useSession();
+  const { ready, user, offline } = useSession();
   const [games, setGames] = useState<Game[]>([]);
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,11 +52,10 @@ export default function Home() {
     }, [user]),
   );
 
-  if (!ready) return <Screen>{null}</Screen>;
+  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   if (!user) return <Redirect href="/login" />;
 
-  // Caminho mais curto até o primeiro corte: um toque e já está gravando,
-  // com as últimas escolhas de formato e do que aparece no vídeo.
+  // Um toque e já está gravando, com as últimas escolhas.
   const quickStart = async () => {
     setBusy(true);
     try {
@@ -69,10 +64,10 @@ export default function Home() {
         sport: p.sport,
         homeTeam: { name: 'Casa' },
         awayTeam: { name: 'Visitante' },
-        visibility: 'public',
+        visibility: offline ? 'private' : 'public',
         orientation: p.orientation,
         display: p.display,
-        mode: p.mode,
+        mode: 'record',
       });
       router.push(`/game/${g.id}/record`);
     } catch (e) {
@@ -82,75 +77,85 @@ export default function Home() {
     }
   };
 
+  const freeLine =
+    !offline && plan?.plan === 'free' ? `GRÁTIS · ${plan.usage.gamesThisMonth}/${plan.limits.gamesPerMonth} JOGOS NO MÊS` : null;
+
   return (
     <Screen top>
       <FlatList
         data={games}
         keyExtractor={(g) => g.id}
         showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={Divider}
         ListHeaderComponent={
           <View>
-            <View style={[styles.row, { marginBottom: 20 }]}>
-              <Avatar name={user.displayName} size={44} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.small}>Olá,</Text>
-                <Text style={[styles.p, { fontSize: 18 }]}>{user.displayName}</Text>
-              </View>
-              <Link href="/channel" asChild>
-                <Pressable style={[styles.row, { padding: 8 }]} accessibilityLabel="Meu canal">
-                  <Text style={{ color: colors.accent, fontWeight: '800' }}>{offline ? 'Meus cortes' : `@${channel?.handle}`}</Text>
-                  <Icon name="chevron-forward" size={16} color={colors.accent} />
-                </Pressable>
-              </Link>
+            <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 22 }]}>
+              <Wordmark size={30} />
+              <Pressable onPress={() => router.push('/channel')} accessibilityLabel="Meus cortes">
+                <Avatar name={user.displayName} size={38} />
+              </Pressable>
             </View>
 
-            <Card style={{ padding: 20, backgroundColor: colors.card2 }}>
-              <Text style={styles.h1}>Grave o jogo.{'\n'}Corte o lance.</Text>
-              <Text style={[styles.muted, { marginBottom: 12 }]}>Um toque salva os últimos 30 segundos e publica no seu canal.</Text>
-              <Button title="Gravar agora" icon="videocam" big onPress={quickStart} loading={busy} />
-              <Button title="Novo jogo com times" icon="options-outline" variant="ghost" onPress={() => router.push('/game/new')} />
-            </Card>
+            <Pressable onPress={quickStart} disabled={busy} style={({ pressed }) => [s.hero, pressed && { opacity: 0.85 }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.heroTitle}>GRAVAR{'\n'}AGORA</Text>
+                <Text style={s.heroSub}>Toque em CORTAR quando sair o lance.</Text>
+              </View>
+              {busy ? <ActivityIndicator color={colors.accentInk} /> : <View style={s.recDot} />}
+            </Pressable>
 
-            {offline && (
-              <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Icon name="phone-portrait-outline" color={colors.accent} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.p}>Modo sem servidor</Text>
-                  <Text style={styles.small}>Jogos e cortes ficam neste celular. Salve na galeria ou mande no WhatsApp.</Text>
-                </View>
-              </Card>
-            )}
-            {plan && !offline && (
-              <Pressable onPress={() => router.push('/plans')} style={({ pressed }) => pressed && { opacity: 0.7 }}>
-                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <Icon name={plan.plan === 'free' ? 'rocket-outline' : 'star'} color={colors.accent} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.p}>
-                      {plan.plan === 'free' ? 'Plano grátis' : plan.plan === 'pro' ? 'Pro' : 'Time'}
-                      {plan.plan !== 'free' && plan.planExpiresAt ? ` · até ${new Date(plan.planExpiresAt).toLocaleDateString('pt-BR')}` : ''}
-                    </Text>
-                    <Text style={styles.small}>
-                      {plan.plan === 'free'
-                        ? `${plan.usage.gamesThisMonth} de ${plan.limits.gamesPerMonth} jogos este mês${plan.gameCredits ? ` · ${plan.gameCredits} jogo avulso` : ''}`
-                        : 'Jogos e cortes ilimitados'}
-                    </Text>
-                  </View>
-                  <Text style={{ color: colors.accent, fontWeight: '800' }}>{plan.plan === 'free' ? 'Ver Pro' : 'Planos'}</Text>
-                </Card>
+            <View style={[styles.row, { marginTop: 8, gap: 8 }]}>
+              <Pressable onPress={() => router.push('/game/new')} style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
+                <Icon name="add" size={20} color={colors.accent} />
+                <Text style={s.tileText}>Novo jogo</Text>
+                <Text style={styles.small}>times, live, formato</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push('/channel')} style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
+                <Icon name="cut" size={20} color={colors.accent} />
+                <Text style={s.tileText}>Cortes</Text>
+                <Text style={styles.small}>{offline ? 'neste celular' : 'seu canal'}</Text>
+              </Pressable>
+            </View>
+
+            {freeLine && (
+              <Pressable onPress={() => router.push('/plans')} style={s.planLine}>
+                <Text style={s.planText}>{freeLine}</Text>
+                <Text style={[s.planText, { color: colors.accent }]}>VER PRO →</Text>
               </Pressable>
             )}
+            {offline && (
+              <View style={s.planLine}>
+                <Text style={s.planText}>SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>
+              </View>
+            )}
 
-            <Text style={[styles.sectionTitle, { marginTop: 24 }]}>Seus jogos</Text>
+            <View style={[styles.row, { marginTop: 26, marginBottom: 6 }]}>
+              <View style={styles.tick} />
+              <Text style={styles.sectionTitle}>Jogos</Text>
+            </View>
           </View>
         }
-        ListEmptyComponent={
-          <Card style={{ alignItems: 'center', paddingVertical: 28, borderStyle: 'dashed' }}>
-            <Icon name="film-outline" size={28} color={colors.muted} />
-            <Text style={[styles.muted, { marginTop: 8 }]}>Nenhum jogo ainda.</Text>
-          </Card>
-        }
-        renderItem={({ item }) => <GameCard game={item} />}
+        ListEmptyComponent={<Text style={[styles.muted, { paddingVertical: 20 }]}>Nenhum jogo ainda. Toque em GRAVAR AGORA.</Text>}
+        renderItem={({ item }) => <GameRow game={item} />}
       />
     </Screen>
   );
 }
+
+const s = StyleSheet.create({
+  hero: { backgroundColor: colors.accent, borderRadius: 10, padding: 20, minHeight: 150, flexDirection: 'row', alignItems: 'flex-end' },
+  heroTitle: { fontFamily: fonts.display, fontSize: 54, lineHeight: 50, color: colors.accentInk, includeFontPadding: false },
+  heroSub: { fontFamily: fonts.bodyMedium, color: colors.accentInk, fontSize: 14, marginTop: 8, opacity: 0.8 },
+  recDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.rec, borderWidth: 4, borderColor: colors.accentInk, marginBottom: 6 },
+  tile: { flex: 1, backgroundColor: colors.surface, borderRadius: 10, padding: 14, gap: 4 },
+  tileText: { fontFamily: fonts.heading, color: colors.fg, fontSize: 20, textTransform: 'uppercase' },
+  planLine: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  planText: { fontFamily: fonts.label, color: colors.muted, fontSize: 13, letterSpacing: 1.2 },
+  gameRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
+  date: { width: 42, alignItems: 'center' },
+  dateDay: { fontFamily: fonts.display, color: colors.fg, fontSize: 26, lineHeight: 26, includeFontPadding: false },
+  dateMonth: { fontFamily: fonts.label, color: colors.muted, fontSize: 12, letterSpacing: 1 },
+  gameTitle: { fontFamily: fonts.bodyBold, color: colors.fg, fontSize: 16 },
+  gameMeta: { fontFamily: fonts.label, color: colors.muted, fontSize: 12, letterSpacing: 1.1, marginTop: 2 },
+  score: { fontFamily: fonts.display, color: colors.fg, fontSize: 26, includeFontPadding: false },
+});

@@ -2,11 +2,17 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
-import { LanceCamera } from '../../native/LanceCamera';
 import { Button, Choice, Field, Screen, Section, styles, ToggleRow } from '../../components/ui';
 import { offerUpgrade } from '../../state/checkout';
+import { loadTarget, PLATFORMS, saveTarget, targetReady, type LivePlatform, type LiveTarget } from '../../state/liveTargets';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
-import { colors } from '../../theme';
+import { useSession } from '../../state/session';
+import { colors, fonts } from '../../theme';
+
+const MODES = [
+  { value: 'record', label: 'Só gravar', icon: 'videocam-outline', hint: 'Vídeo no celular + cortes' },
+  { value: 'live', label: 'Gravar e transmitir', icon: 'radio-outline', hint: 'YouTube, Instagram, Facebook' },
+] as const;
 
 const SPORTS = [
   { value: 'futsal', label: 'Futsal' },
@@ -18,40 +24,30 @@ const SPORTS = [
   { value: 'beach_tennis', label: 'Beach tennis' },
 ] as const;
 
-const MODES = [
-  { value: 'record', label: 'Só gravar', icon: 'videocam-outline', hint: 'Vídeo no celular + cortes' },
-  { value: 'live', label: 'Gravar e transmitir', icon: 'radio-outline', hint: 'Live no YouTube, Instagram…' },
+const FORMATS = [
+  { value: 'landscape', label: 'Deitado', icon: 'phone-landscape-outline', hint: 'Jogo inteiro, YouTube' },
+  { value: 'portrait', label: 'Em pé', icon: 'phone-portrait-outline', hint: 'Instagram, Reels' },
 ] as const;
 
-const FORMATS = [
-  { value: 'landscape', label: 'Deitado', icon: 'phone-landscape-outline', hint: 'Jogo inteiro, TV e YouTube' },
-  { value: 'portrait', label: 'Em pé', icon: 'phone-portrait-outline', hint: 'Stories, Reels, TikTok' },
-] as const;
+const PLATFORM_OPTIONS = (Object.keys(PLATFORMS) as LivePlatform[]).map((p) => ({ value: p, label: PLATFORMS[p].name }));
 
 const VIS = [
-  { value: 'public', label: 'Público', icon: 'globe-outline' },
-  { value: 'unlisted', label: 'Só com link', icon: 'link-outline' },
-  { value: 'private', label: 'Privado (PIN)', icon: 'lock-closed-outline' },
+  { value: 'public', label: 'Público' },
+  { value: 'unlisted', label: 'Só com link' },
+  { value: 'private', label: 'Privado (PIN)' },
 ] as const;
 
-const TEAM_COLORS = ['#22c55e', '#3b82f6', '#ef4444', '#f59e0b', '#a855f7', '#ffffff', '#111827'];
+const TEAM_COLORS = ['#F5D000', '#E8322B', '#2F6FED', '#2BB673', '#F3F2EE', '#141414', '#8A3FFC'];
 
 function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
   return (
-    <View style={[styles.row, { marginTop: -4, marginBottom: 12 }]}>
+    <View style={[styles.row, { marginTop: -4, marginBottom: 14, gap: 6 }]}>
       {TEAM_COLORS.map((c) => (
         <Pressable
           key={c}
           onPress={() => p.onChange(c)}
           accessibilityLabel={`Cor ${c}`}
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 10,
-            backgroundColor: c,
-            borderWidth: p.value === c ? 3 : 1,
-            borderColor: p.value === c ? colors.accent : colors.border,
-          }}
+          style={{ width: 30, height: 30, borderRadius: 4, backgroundColor: c, borderWidth: p.value === c ? 3 : 1, borderColor: p.value === c ? colors.fg : colors.line }}
         />
       ))}
     </View>
@@ -59,12 +55,15 @@ function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
 }
 
 export default function NewGame() {
+  const { offline } = useSession();
+  const [mode, setMode] = useState<GameMode>(DEFAULT_PREFS.mode);
+  const [platform, setPlatform] = useState<LivePlatform>(DEFAULT_PREFS.livePlatform);
+  const [target, setTarget] = useState<LiveTarget>({ platform: 'youtube', url: PLATFORMS.youtube.defaultUrl, key: '' });
   const [sport, setSport] = useState<string>(DEFAULT_PREFS.sport);
   const [home, setHome] = useState('');
   const [away, setAway] = useState('');
   const [homeColor, setHomeColor] = useState(TEAM_COLORS[0]!);
-  const [awayColor, setAwayColor] = useState(TEAM_COLORS[1]!);
-  const [mode, setMode] = useState<GameMode>(DEFAULT_PREFS.mode);
+  const [awayColor, setAwayColor] = useState(TEAM_COLORS[2]!);
   const [orientation, setOrientation] = useState<Orientation>(DEFAULT_PREFS.orientation);
   const [display, setDisplay] = useState<DisplaySettings>(DEFAULT_PREFS.display);
   const [visibility, setVisibility] = useState<Game['visibility']>('public');
@@ -77,48 +76,85 @@ export default function NewGame() {
       setMode(p.mode);
       setOrientation(p.orientation);
       setDisplay(p.display);
+      setPlatform(p.livePlatform);
     });
   }, []);
+
+  useEffect(() => {
+    void loadTarget(platform).then(setTarget);
+  }, [platform]);
+
+  const pickPlatform = (p: LivePlatform) => {
+    setPlatform(p);
+    if (p === 'instagram') setOrientation('portrait'); // Instagram é vertical
+  };
+
+  const info = PLATFORMS[platform];
+  // Instagram: a chave é colada na hora de começar a live.
+  const liveOk = mode !== 'live' || info.keyPerLive || targetReady(target);
 
   const create = async () => {
     setBusy(true);
     try {
-      await savePrefs({ sport, orientation, display, mode });
+      await savePrefs({ sport, orientation, display, mode, livePlatform: platform });
+      if (mode === 'live') await saveTarget(target);
       const g = await api.createGame({
         sport,
         homeTeam: { name: home.trim() || 'Casa', color: homeColor },
         awayTeam: { name: away.trim() || 'Visitante', color: awayColor },
-        visibility,
-        pin: visibility === 'private' ? pin : undefined,
+        visibility: offline ? 'private' : visibility,
+        pin: !offline && visibility === 'private' ? pin : undefined,
         orientation,
         display,
         mode,
       });
       router.replace(`/game/${g.id}/record`);
     } catch (e) {
-      if (!offerUpgrade(e)) Alert.alert('Ops', (e as Error).message);
+      if (!offerUpgrade(e)) Alert.alert('Não deu para criar o jogo', (e as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const nothingOnScreen = !display.scoreboard && !display.clock;
-
   return (
     <Screen scroll>
-      <Section title="Tipo">
+      <Section title="Tipo" style={{ marginTop: 4 }}>
         <Choice options={MODES} value={mode} onChange={setMode} />
-        <Text style={[styles.small, { marginTop: 8 }]}>
-          {mode === 'record'
-            ? 'Grava o jogo inteiro no celular. Ao encerrar, o vídeo completo vai para a galeria. Os cortes saem na hora.'
-            : LanceCamera.supportsLive
-              ? 'Grava no celular e transmite ao vivo. Os cortes continuam funcionando.'
-              : 'A transmissão chega na próxima versão. Por enquanto o jogo é gravado normalmente.'}
-        </Text>
       </Section>
 
+      {mode === 'live' && (
+        <Section title="Onde transmitir">
+          <Choice compact options={PLATFORM_OPTIONS} value={platform} onChange={pickPlatform} />
+          <Text style={[styles.small, { marginVertical: 10 }]}>{info.help}</Text>
+          {(info.urlRequired || platform === 'custom') && (
+            <Field
+              label="Endereço do servidor"
+              value={target.url}
+              onChangeText={(url) => setTarget({ ...target, url })}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="rtmps://…"
+            />
+          )}
+          {info.keyPerLive ? (
+            <Text style={[styles.small, { color: colors.accent }]}>A chave do Instagram muda a cada live: você cola na hora de começar.</Text>
+          ) : (
+            <Field
+              label="Chave de transmissão"
+              value={target.key}
+              onChangeText={(key) => setTarget({ ...target, key })}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              placeholder="xxxx-xxxx-xxxx-xxxx"
+              hint="Fica guardada só neste celular."
+            />
+          )}
+        </Section>
+      )}
+
       <Section title="Times">
-        <Field label="Time da casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
+        <Field label="Casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
         <ColorPicker value={homeColor} onChange={setHomeColor} />
         <Field label="Visitante" value={away} onChangeText={setAway} placeholder="Visitante" maxLength={40} />
         <ColorPicker value={awayColor} onChange={setAwayColor} />
@@ -128,47 +164,36 @@ export default function NewGame() {
         <Choice compact options={SPORTS} value={sport as (typeof SPORTS)[number]['value']} onChange={setSport} />
       </Section>
 
-      <Section title="Formato do vídeo" hint="Não muda depois que a gravação começa.">
+      <Section title="Formato">
         <Choice options={FORMATS} value={orientation} onChange={setOrientation} />
       </Section>
 
-      <Section title="O que aparece no vídeo" hint="Você pode mudar durante a gravação, no botão de ajustes.">
-        <ToggleRow
-          icon="football-outline"
-          title="Placar"
-          hint="Nomes dos times e gols"
-          value={display.scoreboard}
-          onChange={(v) => setDisplay({ ...display, scoreboard: v })}
-        />
-        <ToggleRow
-          icon="timer-outline"
-          title="Tempo de jogo"
-          hint="Cronômetro e período"
-          value={display.clock}
-          onChange={(v) => setDisplay({ ...display, clock: v })}
-        />
-        {nothingOnScreen && <Text style={styles.small}>Vídeo limpo: só a live e os melhores momentos, sem nada por cima.</Text>}
+      <Section title="No vídeo">
+        <ToggleRow title="Placar" hint="Times e gols" value={display.scoreboard} onChange={(v) => setDisplay({ ...display, scoreboard: v })} />
+        <ToggleRow title="Tempo de jogo" hint="Cronômetro e período" value={display.clock} onChange={(v) => setDisplay({ ...display, clock: v })} />
       </Section>
 
-      <Section title="Quem pode assistir">
-        <Choice compact options={VIS} value={visibility} onChange={setVisibility} />
-        {visibility === 'private' && (
-          <View style={{ marginTop: 12 }}>
-            <Field label="PIN para as famílias (4 a 8 números)" value={pin} onChangeText={setPin} keyboardType="number-pad" maxLength={8} />
-          </View>
-        )}
-        <Text style={[styles.small, { marginTop: 8 }]}>Jogos de menores: só transmita com autorização dos responsáveis. Prefira "Privado (PIN)".</Text>
-      </Section>
+      {!offline && (
+        <Section title="Quem assiste no Lance">
+          <Choice compact options={VIS} value={visibility} onChange={setVisibility} />
+          {visibility === 'private' && (
+            <View style={{ marginTop: 12 }}>
+              <Field label="PIN (4 a 8 números)" value={pin} onChangeText={setPin} keyboardType="number-pad" maxLength={8} />
+            </View>
+          )}
+          <Text style={[styles.small, { marginTop: 8 }]}>Jogo com crianças: só com autorização dos responsáveis.</Text>
+        </Section>
+      )}
 
       <Button
         title="Ir para a câmera"
-        icon="videocam"
         big
         onPress={create}
         loading={busy}
-        disabled={visibility === 'private' && pin.length < 4}
-        style={{ marginTop: 24 }}
+        disabled={!liveOk || (!offline && visibility === 'private' && pin.length < 4)}
+        style={{ marginTop: 28 }}
       />
+      {!liveOk && <Text style={[styles.small, { textAlign: 'center', fontFamily: fonts.body }]}>Cole a chave de transmissão para continuar.</Text>}
     </Screen>
   );
 }
