@@ -1,7 +1,21 @@
 import Constants from 'expo-constants';
 
-export const API_URL: string =
+export const DEFAULT_API_URL: string =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'http://localhost:8080';
+
+/** Endereço do servidor; pode ser trocado na tela de login (ex.: IP do PC na rede). */
+let apiUrl = DEFAULT_API_URL;
+export function getApiUrl(): string {
+  return apiUrl;
+}
+export function setApiUrl(url: string) {
+  apiUrl = normalizeApiUrl(url);
+}
+export function normalizeApiUrl(url: string): string {
+  let u = url.trim().replace(/\/+$/, '');
+  if (u && !/^https?:\/\//i.test(u)) u = `http://${u}`;
+  return u;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -89,15 +103,21 @@ async function req<T>(method: string, path: string, body?: unknown, timeoutMs = 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: {
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
-    });
+    let r: Response;
+    try {
+      r = await fetch(`${apiUrl}${path}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+      });
+    } catch {
+      // status 0 = sem resposta (rede, servidor fora do ar, IP errado); a fila de toques tenta de novo.
+      throw new ApiError(0, `Sem conexão com o servidor ${apiUrl}`);
+    }
     if (r.status === 204) return undefined as T;
     const json = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(r.status, (json as { error?: string }).error ?? `erro ${r.status}`);

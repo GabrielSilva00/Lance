@@ -1,21 +1,37 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, ScrollView, Text } from 'react-native';
 import { api } from '../api/client';
-import { Button, Field, Screen, styles } from '../components/ui';
+import { Button, Field, styles } from '../components/ui';
+import { colors } from '../theme';
 import { useSession } from '../state/session';
 
 export default function Login() {
-  const { signIn } = useSession();
+  const { signIn, apiUrl, setServer } = useSession();
+  const [server, setServerInput] = useState(apiUrl);
   const [destination, setDestination] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const testServer = async () => {
+    setBusy(true);
+    try {
+      await setServer(server);
+      await api.serverTime();
+      Alert.alert('Conectado', 'O app encontrou o servidor.');
+    } catch (e) {
+      Alert.alert('Sem conexão', `${(e as Error).message}\n\nO celular e o PC precisam estar na mesma rede Wi-Fi, com o servidor rodando.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const request = async () => {
     setBusy(true);
     try {
+      await setServer(server);
       const r = await api.requestCode(destination);
       setSent(true);
       if (r.devCode) setCode(r.devCode); // ambiente de desenvolvimento
@@ -40,11 +56,21 @@ export default function Login() {
   };
 
   return (
-    <Screen>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <Text style={styles.h1}>Grave o jogo. Corte o lance.</Text>
       <Text style={[styles.muted, { marginBottom: 16 }]}>Entre com seu celular ou e-mail. Sem senha.</Text>
       {!sent ? (
         <>
+          <Field
+            label="Servidor (endereço que o backend mostra ao iniciar)"
+            value={server}
+            onChangeText={setServerInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            placeholder="http://192.168.0.10:8080"
+          />
+          <Button title="Testar conexão" variant="ghost" onPress={testServer} disabled={busy || !server} />
           <Field label="Seu nome (aparece no canal)" value={name} onChangeText={setName} autoComplete="name" />
           <Field
             label="Celular com DDD ou e-mail"
@@ -63,6 +89,6 @@ export default function Login() {
           <Button title="Trocar número" variant="ghost" onPress={() => setSent(false)} />
         </>
       )}
-    </Screen>
+    </ScrollView>
   );
 }

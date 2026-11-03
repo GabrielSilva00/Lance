@@ -1,8 +1,14 @@
 # lance-camera (módulo nativo local)
 
-Contrato JS: `src/native/LanceCamera.ts`. **Status: esqueleto.** As assinaturas, eventos
-e a estrutura estão prontos; a captura/encoder real precisa ser implementada e testada
-em aparelho (não dá para validar no ambiente de CI).
+Contrato JS: `src/native/LanceCamera.ts`.
+
+**Status**
+- **Android (CameraX):** preview, placar desenhado no vídeo (`OverlayEffect`), gravação em
+  pedaços MP4 de 4 s (`CaptureSession.kt`), `flushSegment` para o CORTAR, junção dos pedaços
+  sem recodificar (`Mp4Concat.kt`) e estado térmico. Ainda não compilado nem testado em
+  aparelho; `Mp4Concat.kt` e `ScoreOverlay.kt` foram checados com o compilador Kotlin contra
+  o framework Android. Live: **não implementada** (`supportsLive = false`).
+- **iOS:** esqueleto.
 
 ## Responsabilidades
 

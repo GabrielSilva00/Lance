@@ -13,6 +13,7 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 | [4. Telas](docs/04-telas.md) | mapa de telas e layout da câmera |
 | [5. Fases](docs/05-plano-de-fases.md) | MVP → fase 2 → fase 3, com critérios de aceite e riscos |
 | [6. Publicar](docs/06-deploy.md) | **demo na Vercel pelo celular** e opções para o sistema completo |
+| [7. Android Studio](docs/07-android-studio.md) | **rodar o app no celular Android**: câmera, placar e CORTAR de verdade |
 
 ## Testar agora (só com o celular)
 
@@ -75,18 +76,23 @@ ffmpeg -re -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine \
   -c:v libx264 -preset veryfast -g 30 -c:a aac -f flv "rtmp://localhost:1935/g/<id>?user=lance&pass=<streamKey>"
 ```
 
-### App
+### App (Android)
+
+Passo a passo completo em [docs/07-android-studio.md](docs/07-android-studio.md). Resumo:
+
+```bash
+cd backend && npm install && npm run dev      # mostra o endereço para usar no app
+cd mobile && npm install && npx expo prebuild --platform android
+# Android Studio → File → Open → mobile/android → variante "release" → Run
+```
 
 ```bash
 cd mobile
-npm install
-npm test               # 16 testes da lógica do app
+npm test               # testes da lógica do app
 npm run typecheck
-npx expo start         # Expo Go: câmera simulada; o resto do app funciona
-npx expo run:android   # development build (necessário para o módulo nativo)
 ```
 
-Configure a URL da API em `mobile/app.json` → `expo.extra.apiUrl`. No celular, use o IP da máquina na rede local em vez de `localhost`.
+No app, o endereço do servidor é configurado na própria tela de login (campo **Servidor**).
 
 ## Variáveis de ambiente (backend)
 
@@ -119,7 +125,7 @@ Configure a URL da API em `mobile/app.json` → `expo.extra.apiUrl`. No celular,
 
 **Falta (em ordem de prioridade)**
 
-1. **Módulo nativo de câmera** (`mobile/modules/lance-camera`): por enquanto só existem o contrato, a concatenação de segmentos, a leitura térmica e o esqueleto. Falta implementar captura, overlay do placar, muxer TS segmentado, RTMP/SRT com ABR e reconexão, e o foreground service. **É o maior bloco da fase 1 e precisa de teste em aparelho.**
+1. **Módulo nativo de câmera** (`mobile/modules/lance-camera`): no **Android** já há captura (CameraX), placar desenhado no vídeo, gravação em pedaços de 4 s, junção dos pedaços no celular e estado térmico. Ainda não foi compilado nem testado em aparelho (veja docs/07). Faltam a **live RTMP/SRT** com ABR e reconexão, o foreground service (gravar com a tela bloqueada) e todo o **iOS**.
 2. Validar o docker-compose e o MediaMTX de ponta a ponta. O Docker não estava disponível no ambiente em que este código foi escrito; confirmar que `hlsVariant: mpegts` emite `EXT-X-PROGRAM-DATE-TIME` e calibrar `INGEST_DELAY_MS`.
 3. Envio do código por SMS ou WhatsApp (hoje só aparece no log ou volta em `devCode`) e rate limit no login e nos cortes.
 4. Checklist pré-jogo completo (teste de live de 30 s) e permissões de câmera e microfone com mensagens próprias.

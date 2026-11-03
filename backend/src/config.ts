@@ -1,3 +1,5 @@
+import os from 'node:os';
+
 export interface Config {
   port: number;
   host: string;
@@ -32,9 +34,21 @@ export interface Config {
   demo: { enabled: boolean; assetsDir: string };
 }
 
+/** Primeiro IPv4 da rede local (para o celular alcançar o PC no Wi-Fi). */
+export function lanAddress(): string | null {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list ?? []) {
+      if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) return a.address;
+    }
+  }
+  return null;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const port = Number(env.PORT ?? 8080);
-  const publicBaseUrl = env.PUBLIC_BASE_URL ?? `http://localhost:${port}`;
+  // Sem PUBLIC_BASE_URL, usa o IP do PC na rede: os links de upload e
+  // download precisam ser alcançáveis pelo celular, não "localhost".
+  const publicBaseUrl = env.PUBLIC_BASE_URL ?? `http://${lanAddress() ?? 'localhost'}:${port}`;
   const s3Bucket = env.S3_BUCKET;
   return {
     port,

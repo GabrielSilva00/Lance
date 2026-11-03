@@ -36,6 +36,13 @@ describe('SegmentRing (buffer circular)', () => {
     expect(release()).toEqual([]);
   });
 
+  it('o mesmo pedaço vindo do evento e do flush entra uma vez só', () => {
+    const ring = new SegmentRing({ keepSeconds: 90, maxBytes: Infinity });
+    ring.add(seg(1));
+    ring.add(seg(1));
+    expect(ring.size).toBe(1);
+  });
+
   it('gravação completa nunca apaga, mesmo acima do limite de disco', () => {
     const ring = new SegmentRing({ keepSeconds: Infinity, maxBytes: 5 });
     for (let i = 0; i < 100; i++) expect(ring.add(seg(i))).toEqual([]);

@@ -3,47 +3,83 @@ package app.lance.camera
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 
 /**
- * ESQUELETO — ver modules/lance-camera/README.md.
- * O contrato (nomes, argumentos, eventos) é o de src/native/LanceCamera.ts.
+ * Ponte JS ↔ câmera. Contrato em src/native/LanceCamera.ts.
+ * Android: CameraX (preview + gravação em pedaços + placar no vídeo).
+ * Live RTMP/SRT ainda não implementada (supportsLive = false).
  */
 class LanceCameraModule : Module() {
   private val context: Context
-    get() = appContext.reactContext ?: throw IllegalStateException("sem contexto")
-
-  private var session: CaptureSession? = null
+    get() = appContext.reactContext ?: throw CodedException("ERR_NO_CONTEXT", "Sem contexto Android", null)
 
   override fun definition() = ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal")
+    Events("onSegment", "onLiveState", "onThermal", "onError")
 
-    AsyncFunction("startSession") { opts: Map<String, Any?> ->
-      val s = CaptureSession(context, opts) { event, payload -> sendEvent(event, payload) }
-      session = s
-      s.start()
+    Constant("supportsLive") { false }
+
+    AsyncFunction("startSession") { opts: Map<String, Any?>, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject(CodedException("ERR_NO_ACTIVITY", "Abra a tela da câmera antes de gravar", null))
+        return@AsyncFunction
+      }
+      CameraRegistry.session?.stop()
+      val session = CaptureSession(
+        context = context,
+        activity = activity,
+        options = SessionOptions.from(opts),
+        emit = { name, body -> sendEvent(name, body) },
+      )
+      CameraRegistry.session = session
+      session.start(
+        onReady = { promise.resolve(null) },
+        onError = { e -> promise.reject(CodedException("ERR_CAMERA", e.message ?: "Falha ao abrir a câmera", e)) },
+      )
     }
-    AsyncFunction("stopSession") { session?.stop(); session = null }
-    AsyncFunction("startLive") { url: String, kbps: Int -> session?.startLive(url, kbps) }
-    AsyncFunction("stopLive") { session?.stopLive() }
-    Function("setLiveBitrate") { kbps: Int -> session?.setBitrate(kbps) }
-    Function("setOverlay") { overlay: Map<String, Any?> -> session?.setOverlay(overlay) }
+
+    AsyncFunction("stopSession") { promise: Promise ->
+      CameraRegistry.session?.stop()
+      CameraRegistry.session = null
+      promise.resolve(null)
+    }
+
+    // Fecha o pedaço atual agora (usado no toque do CORTAR) e espera ele ser salvo.
+    AsyncFunction("flushSegment") { promise: Promise ->
+      val s = CameraRegistry.session
+      if (s == null) promise.resolve(null) else s.flushSegment { info -> promise.resolve(info) }
+    }
+
+    AsyncFunction("startLive") { _: String, _: Int, promise: Promise ->
+      promise.reject(CodedException("ERR_LIVE_UNAVAILABLE", "A live ainda não está disponível no Android. Os cortes funcionam pelo celular.", null))
+    }
+    AsyncFunction("stopLive") { }
+    Function("setLiveBitrate") { _: Int -> }
+
+    Function("setOverlay") { overlay: Map<String, Any?> ->
+      CameraRegistry.overlay = ScoreOverlay.from(overlay)
+    }
 
     AsyncFunction("concatSegments") { uris: List<String>, outputUri: String ->
-      // MPEG-TS pode ser concatenado byte a byte.
-      val out = File(android.net.Uri.parse(outputUri).path!!)
+      val out = fileFromUri(outputUri)
       out.parentFile?.mkdirs()
-      out.outputStream().use { o -> uris.forEach { u -> File(android.net.Uri.parse(u).path!!).inputStream().use { it.copyTo(o) } } }
+      Mp4Concat.concat(uris.map { fileFromUri(it) }, out)
       mapOf("uri" to outputUri, "bytes" to out.length())
     }
-    AsyncFunction("deleteFiles") { uris: List<String> -> uris.forEach { File(android.net.Uri.parse(it).path!!).delete() } }
+
+    AsyncFunction("deleteFiles") { uris: List<String> ->
+      uris.forEach { fileFromUri(it).delete() }
+    }
 
     Function("getThermalState") {
-      val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
       if (Build.VERSION.SDK_INT < 29) return@Function "nominal"
+      val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
       when (pm.currentThermalStatus) {
         PowerManager.THERMAL_STATUS_NONE, PowerManager.THERMAL_STATUS_LIGHT -> "nominal"
         PowerManager.THERMAL_STATUS_MODERATE -> "fair"
@@ -53,29 +89,14 @@ class LanceCameraModule : Module() {
     }
 
     View(LanceCameraView::class) {}
+
+    OnDestroy {
+      CameraRegistry.session?.stop()
+      CameraRegistry.session = null
+    }
   }
 }
 
-/** TODO: implementar com RootEncoder (GenericStream + OpenGlView + filtros de overlay). */
-class CaptureSession(
-  private val context: Context,
-  private val opts: Map<String, Any?>,
-  private val emit: (String, Map<String, Any?>) -> Unit,
-) {
-  fun start() {
-    // 1. abrir câmera no perfil opts.width x opts.height @ opts.fps
-    // 2. iniciar encoder H.264/AAC
-    // 3. muxer TS local: a cada opts.segmentMs fechar arquivo em opts.directoryUri e
-    //    emit("onSegment", mapOf("uri", "startMs", "durationMs", "bytes"))
-    // 4. iniciar foreground service (tipo camera) para sobreviver à tela bloqueada
-    TODO("captura nativa")
-  }
-  fun stop() {}
-  fun startLive(url: String, kbps: Int) {
-    // RTMP/SRT com reconexão infinita (backoff) — emit("onLiveState", ...)
-    TODO("live nativa")
-  }
-  fun stopLive() {}
-  fun setBitrate(kbps: Int) {}
-  fun setOverlay(overlay: Map<String, Any?>) {}
-}
+/** Aceita "file:///..." (expo-file-system) ou caminho absoluto. */
+internal fun fileFromUri(uri: String): File =
+  if (uri.startsWith("file://")) File(android.net.Uri.parse(uri).path!!) else File(uri)

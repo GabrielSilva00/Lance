@@ -1,25 +1,26 @@
-apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
 
-group = 'app.lance.camera'
+group = 'app.lance'
 version = '0.1.0'
-
-def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
-apply from: expoModulesCorePlugin
-applyKotlinExpoModulesCorePlugin()
-useCoreDependencies()
-useExpoPublishing()
 
 android {
   namespace "app.lance.camera"
-  defaultConfig { minSdkVersion 26 }
-}
-
-repositories {
-  maven { url 'https://jitpack.io' }
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
 }
 
 dependencies {
-  // RTMP/SRT + overlay OpenGL + gravação local
-  implementation 'com.github.pedroSG94.RootEncoder:library:2.6.1'
+  // CameraX: preview, gravação de vídeo e OverlayEffect (placar desenhado no vídeo).
+  def camerax = "1.4.2"
+  implementation "androidx.camera:camera-core:$camerax"
+  implementation "androidx.camera:camera-camera2:$camerax"
+  implementation "androidx.camera:camera-lifecycle:$camerax"
+  implementation "androidx.camera:camera-video:$camerax"
+  implementation "androidx.camera:camera-view:$camerax"
+  implementation "androidx.camera:camera-effects:$camerax"
 }

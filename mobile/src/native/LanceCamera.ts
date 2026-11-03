@@ -17,7 +17,7 @@ export interface SessionOptions {
   width: number;
   height: number;
   fps: number;
-  /** Duração de cada segmento local (ms). 2000 é um bom equilíbrio. */
+  /** Duração de cada segmento local (ms). */
   segmentMs: number;
   /** Pasta onde os segmentos são gravados. */
   directoryUri: string;
@@ -40,16 +40,21 @@ export interface LanceCameraEvents {
   onSegment: (seg: LocalSegment) => void;
   onLiveState: (e: { state: LiveState; uplinkKbps: number | null; message?: string }) => void;
   onThermal: (e: { state: ThermalState }) => void;
+  onError: (e: { message: string }) => void;
 }
 
 export interface LanceCameraModule {
+  /** false enquanto a live RTMP/SRT não estiver implementada nesta plataforma. */
+  readonly supportsLive: boolean;
   startSession(opts: SessionOptions): Promise<void>;
   stopSession(): Promise<void>;
+  /** Fecha o pedaço em gravação agora (toque do CORTAR) e devolve seus dados. */
+  flushSegment(): Promise<LocalSegment | null>;
   startLive(url: string, bitrateKbps: number): Promise<void>;
   stopLive(): Promise<void>;
   setLiveBitrate(kbps: number): void;
   setOverlay(overlay: Overlay): void;
-  /** Junta segmentos locais em um único arquivo (sem recodificar). */
+  /** Junta segmentos locais (MP4) em um único MP4, sem recodificar. */
   concatSegments(uris: string[], outputUri: string): Promise<{ uri: string; bytes: number }>;
   deleteFiles(uris: string[]): Promise<void>;
   getThermalState(): ThermalState;
@@ -60,6 +65,7 @@ type Listener = (...args: never[]) => void;
 
 /** Simulador: emite segmentos falsos e simula a live, para testar a UI. */
 class SimulatedCamera implements LanceCameraModule {
+  readonly supportsLive = true;
   private listeners = new Map<string, Set<Listener>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private seq = 0;
@@ -71,7 +77,7 @@ class SimulatedCamera implements LanceCameraModule {
   async startSession(opts: SessionOptions) {
     this.timer = setInterval(() => {
       this.emit('onSegment', {
-        uri: `${opts.directoryUri}/sim-${this.seq++}.ts`,
+        uri: `${opts.directoryUri}/sim-${this.seq++}.mp4`,
         startMs: Date.now() - opts.segmentMs,
         durationMs: opts.segmentMs,
         bytes: 1_000_000,
@@ -80,6 +86,9 @@ class SimulatedCamera implements LanceCameraModule {
   }
   async stopSession() {
     if (this.timer) clearInterval(this.timer);
+  }
+  async flushSegment() {
+    return null;
   }
   async startLive() {
     this.emit('onLiveState', { state: 'connecting', uplinkKbps: null });

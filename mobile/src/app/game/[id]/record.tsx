@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type Game } from '../../../api/client';
 import { addPoint, elapsedAt, formatClock, nextPeriod, toggleClock } from '../../../lib/scoreboard';
 import { CameraPreview } from '../../../native/CameraPreview';
-import { isSimulated } from '../../../native/LanceCamera';
+import * as Sharing from 'expo-sharing';
+import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { useSession } from '../../../state/session';
 import { useRecorder } from '../../../state/useRecorder';
 import { colors, touch } from '../../../theme';
@@ -81,14 +82,15 @@ export default function Record() {
       </View>
 
       {/* avisos / checklist */}
-      {r.rec && r.rec.warnings.length > 0 && (
+      {(r.cameraError || (r.rec && r.rec.warnings.length > 0)) && (
         <View style={s.warnings}>
-          {r.rec.warnings.map((w) => (
+          {r.cameraError && <Text style={s.warnText}>⚠ {r.cameraError}</Text>}
+          {r.rec?.warnings.map((w) => (
             <Text key={w} style={s.warnText}>
               ⚠ {w}
             </Text>
           ))}
-          {r.rec.suggestSaver && !saver && (
+          {r.rec?.suggestSaver && !saver && (
             <Pressable onPress={() => setSaver(true)}>
               <Text style={[s.warnText, { textDecorationLine: 'underline' }]}>Ativar modo economia</Text>
             </Pressable>
@@ -132,9 +134,13 @@ export default function Record() {
             </Pressable>
           ))}
         </View>
-        <Pressable style={[s.liveBtn, live && { backgroundColor: '#374151' }]} onPress={() => (live ? r.stopLive() : r.startLive())}>
-          <Text style={s.smallText}>{live ? 'Parar live' : 'Iniciar live'}</Text>
-        </Pressable>
+        {LanceCamera.supportsLive ? (
+          <Pressable style={[s.liveBtn, live && { backgroundColor: '#374151' }]} onPress={() => (live ? r.stopLive() : r.startLive())}>
+            <Text style={s.smallText}>{live ? 'Parar live' : 'Iniciar live'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={s.note}>Live em breve. Os cortes saem do celular.</Text>
+        )}
       </View>
 
       {/* base: cortes recentes */}
@@ -142,8 +148,13 @@ export default function Record() {
         {r.recent.map((c) => (
           <Pressable
             key={c.tapId}
-            disabled={c.state !== 'pronto'}
-            onPress={() => c.clip && router.push(`/clip/${c.clip.id}`)}
+            disabled={c.state !== 'pronto' && !c.localUri && c.state !== 'erro'}
+            onPress={() => {
+              if (c.state === 'pronto' && c.clip) router.push(`/clip/${c.clip.id}`);
+              // Ainda enviando (ou sem internet): o arquivo já está no celular.
+              else if (c.localUri) void Sharing.shareAsync(c.localUri, { mimeType: 'video/mp4' });
+              else if (c.error) Alert.alert('Corte não salvo', c.error);
+            }}
             style={[s.chip, c.state === 'pronto' && { borderColor: colors.accent }, c.state === 'erro' && { borderColor: colors.live }]}
           >
             <Text style={s.chipText}>
@@ -200,4 +211,5 @@ const s = StyleSheet.create({
   recent: { position: 'absolute', left: 284, right: 220, maxHeight: 48 },
   chip: { borderWidth: 2, borderColor: colors.border, backgroundColor: 'rgba(0,0,0,.7)', borderRadius: 10, paddingHorizontal: 10, justifyContent: 'center', minHeight: 44 },
   chipText: { color: colors.fg, fontWeight: '600' },
+  note: { color: '#fff', backgroundColor: 'rgba(0,0,0,.6)', marginTop: 10, padding: 8, borderRadius: 8, textAlign: 'center', fontSize: 12 },
 });

@@ -6,6 +6,7 @@ import * as Battery from 'expo-battery';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PermissionsAndroid, Platform } from 'react-native';
 import { api, ApiError, type Clip, type Game } from '../api/client';
 import { syncClock } from '../lib/clock';
 import { PROFILES, recommend, type Recommendation, type ThermalState } from '../lib/health';
@@ -15,7 +16,18 @@ import { SegmentRing } from '../lib/segmentRing';
 import { TapQueue, type PendingTap, type SendResult } from '../lib/tapQueue';
 import { LanceCamera, type LiveState } from '../native/LanceCamera';
 
-const SEGMENT_MS = 2000;
+/** Pedaços de 4 s: cada troca de arquivo no CameraX custa alguns quadros. */
+const SEGMENT_MS = 4000;
+
+/** Câmera é obrigatória; sem microfone grava só vídeo. */
+async function ensurePermissions(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  const r = await PermissionsAndroid.requestMultiple([
+    PermissionsAndroid.PERMISSIONS.CAMERA,
+    PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+  ]);
+  return r[PermissionsAndroid.PERMISSIONS.CAMERA] === PermissionsAndroid.RESULTS.GRANTED;
+}
 
 function dir(name: string): Directory {
   const d = new Directory(Paths.document, name);
@@ -38,6 +50,9 @@ export interface RecentClip {
   tapId: string;
   clip: Clip | null;
   state: 'salvando' | 'enviando' | 'pronto' | 'erro';
+  /** Arquivo do corte no celular (antes de terminar o envio). */
+  localUri?: string;
+  error?: string;
 }
 
 export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean }) {
@@ -47,6 +62,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
   const [score, setScore] = useState<ScoreState>(() => initialScore(Date.now()));
   const [recent, setRecent] = useState<RecentClip[]>([]);
   const [bufferedMs, setBufferedMs] = useState(0);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const ring = useRef(new SegmentRing({ keepSeconds: Infinity, maxBytes: Infinity }));
   const offset = useRef(0);
@@ -69,6 +85,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
           if (r.status < 200 || r.status >= 300) return 'retry';
           await api.clipUploaded(clip.id);
           new File(tap.localUri).delete();
+          patchRecent(tap.clientTapId, { localUri: undefined });
         }
         patchRecent(tap.clientTapId, { clip, state: clip.status === 'ready' ? 'pronto' : 'enviando' });
         return 'done';
@@ -98,14 +115,26 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         if (e.state === 'live') void queue.flush(send);
       }),
       LanceCamera.addListener('onThermal', (e) => (thermal.current = e.state)),
+      LanceCamera.addListener('onError', (e) => setCameraError(e.message)),
     ];
     const profile = PROFILES[opts.saverMode ? '720p30' : '1080p30'];
-    void LanceCamera.startSession({
-      ...profile,
-      segmentMs: SEGMENT_MS,
-      directoryUri: dir(`recordings/${game.id}`).uri,
-      orientation: 'landscape',
-    });
+    void (async () => {
+      if (!(await ensurePermissions())) {
+        setCameraError('Permita o uso da câmera nas configurações do Android para gravar.');
+        return;
+      }
+      try {
+        await LanceCamera.startSession({
+          ...profile,
+          segmentMs: SEGMENT_MS,
+          directoryUri: dir(`recordings/${game.id}`).uri,
+          orientation: 'landscape',
+        });
+        setCameraError(null);
+      } catch (e) {
+        setCameraError(`Não foi possível abrir a câmera: ${(e as Error).message}`);
+      }
+    })();
     void syncClock(api.serverTime).then((r) => {
       if (r) offset.current = r.offsetMs;
     });
@@ -207,24 +236,28 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       const live = liveRef.current === 'live';
       let localUri: string | undefined;
       if (!live) {
-        // Sem live: o corte sai do buffer do próprio aparelho.
-        const cover = ring.current.coverLast(opts.seconds + SEGMENT_MS / 1000, tapAtDeviceMs);
+        // Sem live: o corte sai do buffer do próprio aparelho. Primeiro fecha o
+        // pedaço em gravação, que contém o lance que acabou de acontecer.
+        const flushed = await LanceCamera.flushSegment().catch(() => null);
+        if (flushed) ring.current.add(flushed);
+        const cover = ring.current.coverLast(opts.seconds, tapAtDeviceMs + 1000);
         if (!cover) {
-          patchRecent(clientTapId, { state: 'erro' });
+          patchRecent(clientTapId, { state: 'erro', error: 'ainda não há gravação suficiente' });
           return;
         }
         const release = ring.current.pin(cover.segments);
         try {
-          const out = new File(dir('clips'), `${clientTapId}.ts`);
+          const out = new File(dir('clips'), `${clientTapId}.mp4`);
           localUri = (await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri)).uri;
-        } catch {
-          patchRecent(clientTapId, { state: 'erro' });
+        } catch (e) {
+          patchRecent(clientTapId, { state: 'erro', error: (e as Error).message });
           return;
         } finally {
           const freed = release();
           if (freed.length) void LanceCamera.deleteFiles(freed.map((s) => s.uri));
         }
       }
+      if (localUri) patchRecent(clientTapId, { localUri });
       await queue.enqueue({
         clientTapId,
         gameId: game.id,
@@ -254,5 +287,5 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
     return () => clearTimeout(id);
   }, [recent, patchRecent]);
 
-  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, bufferedMs };
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, bufferedMs, cameraError };
 }

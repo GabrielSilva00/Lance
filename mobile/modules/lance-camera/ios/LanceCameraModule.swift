@@ -5,7 +5,9 @@ import Foundation
 public class LanceCameraModule: Module {
   public func definition() -> ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal")
+    Events("onSegment", "onLiveState", "onThermal", "onError")
+
+    Constant("supportsLive") { false }
 
     AsyncFunction("startSession") { (_: [String: Any]) in
       // TODO: AVCaptureSession + HaishinKit MediaMixer, gravação TS segmentada,
@@ -13,6 +15,7 @@ public class LanceCameraModule: Module {
       throw Exception(name: "NotImplemented", description: "captura nativa ainda não implementada")
     }
     AsyncFunction("stopSession") {}
+    AsyncFunction("flushSegment") { () -> [String: Any]? in nil }
     AsyncFunction("startLive") { (_: String, _: Int) in
       throw Exception(name: "NotImplemented", description: "live nativa ainda não implementada")
     }

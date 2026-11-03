@@ -52,6 +52,8 @@ export class SegmentRing {
 
   /** Adiciona um segmento fechado e devolve os que podem ser apagados do disco. */
   add(seg: LocalSegment): LocalSegment[] {
+    // O mesmo pedaço pode chegar pelo evento e pela resposta do flush.
+    if (this.segs.some((s) => s.uri === seg.uri)) return [];
     this.segs.push(seg);
     this.segs.sort((a, b) => a.startMs - b.startMs);
     return this.evict();

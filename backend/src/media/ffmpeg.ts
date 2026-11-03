@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { createWriteStream } from 'node:fs';
 import { appendFile, copyFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,22 @@ function isRemote(uri: string): boolean {
 }
 
 export type Headers = Record<string, string>;
+
+/**
+ * FFmpeg do sistema se existir; senão o ffmpeg-static instalado pelo npm
+ * (útil no Windows, onde quase nunca há ffmpeg no PATH).
+ */
+export function resolveFfmpeg(configured: string): string {
+  if (configured !== 'ffmpeg') return configured;
+  if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0) return 'ffmpeg';
+  try {
+    const bundled = createRequire(import.meta.url)('ffmpeg-static') as string | null;
+    if (bundled) return bundled;
+  } catch {
+    // ffmpeg-static não instalado
+  }
+  return 'ffmpeg';
+}
 
 export async function fetchText(uri: string, headers: Headers = {}): Promise<string> {
   if (!isRemote(uri)) return readFile(uri, 'utf8');

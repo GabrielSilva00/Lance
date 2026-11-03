@@ -1,6 +1,7 @@
 import { loadConfig } from './config.js';
 import { clipJobHandler } from './jobs/clipWorker.js';
 import { MemoryQueue, PostgresQueue, type JobQueue } from './jobs/queue.js';
+import { resolveFfmpeg } from './media/ffmpeg.js';
 import { createStorage } from './media/storage.js';
 import { buildApp } from './server.js';
 import { MemoryStore } from './store/memory.js';
@@ -8,6 +9,7 @@ import { PostgresStore } from './store/postgres.js';
 import type { Store } from './store/types.js';
 
 const cfg = loadConfig();
+cfg.ffmpegPath = resolveFfmpeg(cfg.ffmpegPath);
 const role = process.env.ROLE ?? 'all'; // api | worker | all
 
 let store: Store;
@@ -26,7 +28,10 @@ const storage = createStorage(cfg);
 const app = buildApp({ cfg, store, storage, queue, logger: true });
 
 if (role !== 'api') queue.start(clipJobHandler({ store, storage, cfg, log: app.log }));
-if (role !== 'worker') await app.listen({ port: cfg.port, host: cfg.host });
+if (role !== 'worker') {
+  await app.listen({ port: cfg.port, host: cfg.host });
+  console.log(`\n  Lance rodando. No app, use o servidor: ${cfg.publicBaseUrl}\n  (celular e PC na mesma rede Wi-Fi)\n  FFmpeg: ${cfg.ffmpegPath}\n`);
+}
 
 const shutdown = async () => {
   await queue.stop();

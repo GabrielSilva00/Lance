@@ -14,12 +14,18 @@
       "infoPlist": {
         "NSCameraUsageDescription": "O Lance usa a câmera para gravar e transmitir o jogo.",
         "NSMicrophoneUsageDescription": "O Lance usa o microfone para o som do jogo e a narração.",
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
       "package": "app.lance.mobile",
-      "permissions": ["CAMERA", "RECORD_AUDIO", "WAKE_LOCK", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CAMERA"],
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "WAKE_LOCK"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#0b0f14",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -31,9 +37,21 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-router", "expo-secure-store", "expo-video"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
     "extra": {
-      "apiUrl": "http://localhost:8080"
+      "apiUrl": "http://192.168.0.10:8080"
     }
   }
 }

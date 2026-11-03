@@ -2,7 +2,7 @@ import { Image } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, Share, Text, View } from 'react-native';
-import { API_URL, api, type Clip } from '../api/client';
+import { api, getApiUrl, type Clip } from '../api/client';
 import { Button, Screen, styles } from '../components/ui';
 import { useSession } from '../state/session';
 
@@ -17,7 +17,7 @@ export default function ChannelScreen() {
   );
 
   if (!channel) return <Screen>{null}</Screen>;
-  const url = `${API_URL}/c/${channel.handle}`;
+  const url = `${getApiUrl()}/c/${channel.handle}`;
 
   return (
     <Screen>
