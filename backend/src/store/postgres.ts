@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
-import { DEFAULT_DISPLAY, DEFAULT_ORIENTATION } from '../domain/display.js';
+import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
 import type { Channel, Clip, Game, OtpRecord, Store, User } from './types.js';
 
 type Row = Record<string, unknown>;
@@ -33,6 +33,7 @@ const GAME_COLS = {
   scoreboard: 'scoreboard',
   display: 'display',
   orientation: 'orientation',
+  mode: 'mode',
 } as const;
 const GAME_JSON = new Set(['home_team', 'away_team', 'scoreboard', 'display']);
 
@@ -91,6 +92,7 @@ function toGame(r: Row): Game {
     scoreboard: r.scoreboard as Game['scoreboard'],
     display: (r.display as Game['display']) ?? { ...DEFAULT_DISPLAY },
     orientation: (r.orientation as Game['orientation']) ?? DEFAULT_ORIENTATION,
+    mode: (r.mode as Game['mode']) ?? DEFAULT_MODE,
     createdAt: num(r.created_at),
   };
 }
@@ -225,8 +227,8 @@ export class PostgresStore implements Store {
   async createGame(g: Game) {
     await this.pool.query(
       `INSERT INTO games (id, channel_id, title, sport, home_team, away_team, visibility, pin_hash, stream_key, status,
-         scheduled_at, live_started_at, ended_at, scoreboard, created_at, display, orientation)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+         scheduled_at, live_started_at, ended_at, scoreboard, created_at, display, orientation, mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         g.id,
         g.channelId,
@@ -245,6 +247,7 @@ export class PostgresStore implements Store {
         g.createdAt,
         JSON.stringify(g.display),
         g.orientation,
+        g.mode,
       ],
     );
   }

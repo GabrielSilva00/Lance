@@ -63,6 +63,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
   const [recent, setRecent] = useState<RecentClip[]>([]);
   const [bufferedMs, setBufferedMs] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  /** Quando a câmera começou a gravar (para o cronômetro de REC). */
+  const [recordingSince, setRecordingSince] = useState<number | null>(null);
 
   const ring = useRef(new SegmentRing({ keepSeconds: Infinity, maxBytes: Infinity }));
   const offset = useRef(0);
@@ -131,6 +133,9 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
           orientation: game.orientation,
         });
         setCameraError(null);
+        setRecordingSince(Date.now());
+        // Marca o jogo como em andamento (a página de quem assiste mostra "gravando agora").
+        void api.startGame(game.id).catch(() => {});
       } catch (e) {
         setCameraError(`Não foi possível abrir a câmera: ${(e as Error).message}`);
       }
@@ -289,5 +294,12 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
     return () => clearTimeout(id);
   }, [recent, patchRecent]);
 
-  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, bufferedMs, cameraError };
+  /** Para a câmera e espera o último pedaço ser salvo (para o vídeo completo). */
+  const stop = useCallback(async () => {
+    await LanceCamera.stopLive().catch(() => {});
+    await LanceCamera.stopSession();
+    setRecordingSince(null);
+  }, []);
+
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince };
 }

@@ -14,7 +14,7 @@ import {
 } from '../context.js';
 import { computeClipWindow, isAllowedClipSeconds, ALLOWED_CLIP_SECONDS } from '../domain/clipWindow.js';
 import { handleFromName, newId, newOtpCode, newSecret, safeEqual, sha256 } from '../domain/ids.js';
-import { DEFAULT_DISPLAY, DEFAULT_ORIENTATION } from '../domain/display.js';
+import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
 import { emptyScoreboard, gameMinute } from '../domain/scoreboard.js';
 import { autoClipTitle, CLIP_TAGS, downloadFileName } from '../domain/titles.js';
 import { clipKeys, JOB_CUT_LIVE, JOB_FINALIZE_DEVICE } from '../jobs/clipWorker.js';
@@ -39,6 +39,7 @@ const team = z.object({
 
 const displayBody = z.object({ scoreboard: z.boolean(), clock: z.boolean() });
 const orientationBody = z.enum(['landscape', 'portrait']);
+const modeBody = z.enum(['record', 'live']);
 
 const createGameBody = z.object({
   title: z.string().trim().max(80).optional(),
@@ -53,12 +54,14 @@ const createGameBody = z.object({
   scheduledAt: z.number().int().optional(),
   display: displayBody.default(DEFAULT_DISPLAY),
   orientation: orientationBody.default(DEFAULT_ORIENTATION),
+  mode: modeBody.default(DEFAULT_MODE),
 });
 
 const patchGameBody = z.object({
   title: z.string().trim().min(1).max(80).optional(),
   display: displayBody.optional(),
   orientation: orientationBody.optional(),
+  mode: modeBody.optional(),
 });
 
 const scoreboardBody = z.object({
@@ -220,6 +223,7 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       scoreboard: emptyScoreboard(now),
       display: body.display,
       orientation: body.orientation,
+      mode: body.mode,
       createdAt: now,
     };
     await store.createGame(game);

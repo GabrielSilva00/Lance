@@ -64,6 +64,9 @@ export interface DisplaySettings {
 
 export type Orientation = 'landscape' | 'portrait';
 
+/** Só gravar (vídeo no celular + cortes) ou gravar e transmitir ao vivo. */
+export type GameMode = 'record' | 'live';
+
 export interface Game {
   id: string;
   title: string;
@@ -75,6 +78,7 @@ export interface Game {
   scoreboard: Scoreboard;
   display: DisplaySettings;
   orientation: Orientation;
+  mode: GameMode;
   playbackUrl: string;
   shareUrl: string;
   ingest?: { rtmpUrl: string; srtUrl: string; streamKey: string };
@@ -156,8 +160,9 @@ export const api = {
     title?: string;
     display?: DisplaySettings;
     orientation?: Orientation;
+    mode?: GameMode;
   }) => req<Game>('POST', '/v1/games', g),
-  updateGame: (id: string, patch: { title?: string; display?: DisplaySettings; orientation?: Orientation }) =>
+  updateGame: (id: string, patch: { title?: string; display?: DisplaySettings; orientation?: Orientation; mode?: GameMode }) =>
     req<Game>('PATCH', `/v1/games/${id}`, patch),
   game: (id: string) => req<Game>('GET', `/v1/games/${id}`),
   startGame: (id: string) => req<Game>('POST', `/v1/games/${id}/start`),

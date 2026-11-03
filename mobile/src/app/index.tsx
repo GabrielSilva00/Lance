@@ -67,6 +67,7 @@ export default function Home() {
         visibility: 'public',
         orientation: p.orientation,
         display: p.display,
+        mode: p.mode,
       });
       router.push(`/game/${g.id}/record`);
     } catch (e) {

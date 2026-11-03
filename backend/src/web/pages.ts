@@ -197,20 +197,33 @@ ${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappL
     const src = pin ? `${v.playbackUrl}?pin=${encodeURIComponent(pin)}` : v.playbackUrl;
     const clips = await store.listClipsByGame(game.id, { readyOnly: true, limit: 60 });
     const sb = game.scoreboard;
+    // "Só gravar": sem player de live; os melhores momentos aparecem conforme são cortados.
+    const streaming = game.status === 'live' && game.mode === 'live';
     const status =
-      game.status === 'live' ? '<span class="pill live">AO VIVO</span>' : game.status === 'ended' ? '<span class="pill">Encerrado</span>' : '<span class="pill">Em breve</span>';
+      game.status === 'live'
+        ? streaming
+          ? '<span class="pill live">AO VIVO</span>'
+          : '<span class="pill live">GRAVANDO AGORA</span>'
+        : game.status === 'ended'
+          ? '<span class="pill">Encerrado</span>'
+          : '<span class="pill">Em breve</span>';
     const portrait = game.orientation === 'portrait' ? ' class="portrait"' : '';
+    const recordOnlyNote =
+      game.status === 'live' && !streaming
+        ? '<p class="muted">Este jogo está sendo gravado, sem transmissão ao vivo. Os melhores momentos aparecem abaixo assim que são cortados.</p>'
+        : '';
     const body = `
-${game.status === 'live' ? `<video id="player"${portrait} controls playsinline muted autoplay></video>` : ''}
+${streaming ? `<video id="player"${portrait} controls playsinline muted autoplay></video>` : ''}
 <h1>${esc(game.title)}</h1>
 <div class="meta">${status}</div>
+${recordOnlyNote}
 ${scoreCard(game)}
 ${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(game.title, url))}">${icon('whatsapp')} Chamar a família no WhatsApp</a>` : ''}
 <h2>Melhores momentos</h2>
 ${await clipGrid(ctx, clips)}`;
     // Placar e tempo só leitura: atualizados a partir do servidor, nunca editáveis aqui.
     const scripts =
-      game.status === 'live'
+      streaming
         ? `<script src="${HLS_JS}"></script>
 <script>
 const v=document.getElementById('player');const src=${JSON.stringify(src)};

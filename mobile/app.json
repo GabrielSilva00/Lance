@@ -48,6 +48,16 @@
             "usesCleartextTraffic": true
           }
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "O Lance salva o vídeo do jogo na sua galeria.",
+          "photosPermission": "O Lance salva o vídeo do jogo na sua galeria.",
+          "granularPermissions": [
+            "video"
+          ]
+        }
       ]
     ],
     "extra": {

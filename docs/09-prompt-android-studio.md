@@ -75,11 +75,14 @@ Requisitos:
 - setLiveBitrate(kbps) ajusta o bitrate (o JS já chama a cada 5 s com base na rede).
 - Live em pé ou deitado, conforme o jogo; o placar sai na live igual à gravação.
 - Constant supportsLive = true quando funcionar.
+- "Encerrar → Salvar na galeria" junta todos os pedaços (mobile/src/state/fullRecording.ts):
+  com a live ligada isso também precisa funcionar (a gravação local continua em pedaços).
 Aceite: live de 30 min no YouTube (deitado) e 10 min no Instagram (em pé), ligando e
 desligando o Wi-Fi 3 vezes; a live volta sozinha, os cortes continuam saindo.
 
 ### 3. Tela "Onde transmitir"
-- Em mobile/src/app/game/new.tsx: seção "Onde transmitir" com opções Só gravar (padrão),
+- O jogo já tem o campo mode: 'record' (Só gravar) | 'live' (Gravar e transmitir), escolhido em
+  mobile/src/app/game/new.tsx. Quando mode = 'live', mostre a seção "Onde transmitir" com opções
   YouTube, Facebook, Instagram, Outro (RTMP). Para cada plataforma, campos "URL do servidor"
   (com padrão: YouTube rtmp://a.rtmp.youtube.com/live2, Facebook
   rtmps://live-api-s.facebook.com:443/rtmp/) e "Chave de transmissão" (campo de senha).

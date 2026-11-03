@@ -74,6 +74,7 @@ Isso cria a pasta `mobile/android`, o projeto que o Android Studio abre. Ela nã
 1. Na tela **Entrar**, em **Servidor**, digite o endereço do passo 3 e toque em **Testar conexão**.
 2. Digite seu nome e celular ou e-mail e toque em **Receber código**. Em modo de teste o código já vem preenchido; toque em **Entrar**.
 3. Toque em **Novo jogo com times** e escolha:
+   - **Tipo:** *Só gravar* (gravação normal, sem live) ou *Gravar e transmitir*. A live ainda não existe no Android, então os dois gravam normalmente por enquanto.
    - **Formato do vídeo:** *Deitado* ou *Em pé*. A tela da câmera trava nesse formato.
    - **O que aparece no vídeo:** *Placar* e/ou *Tempo de jogo*. Desligando os dois, o vídeo sai limpo.
    - Depois disso, **Gravar agora** usa as mesmas escolhas.
@@ -82,10 +83,11 @@ Isso cria a pasta `mobile/android`, o projeto que o Android Studio abre. Ela nã
    - o cronômetro (▶) e a troca de tempo;
    - o botão **⚙ (ajustes)**, que liga e desliga placar e tempo durante a gravação. A página de quem assiste também muda;
    - o selo do buffer subindo de 4 em 4 s.
-5. Toque em **CORTAR** ou em **Gol**. Na faixa de baixo aparece `… salvando` e depois `✓ Gol • Casa 1 x 0 Visitante • 1'`.
+5. Toque em **CORTAR** ou numa marcação (**Gol**, **Defesa**, **Falta**, **Jogada**). A tela pisca, o celular vibra e aparece o aviso "Lance salvo · enviando". Na faixa de baixo aparece `… salvando` e depois `✓ Gol • Casa 1 x 0 Visitante • 1'`.
    - Tocar no corte pronto abre o vídeo, com **Baixar e compartilhar**.
    - Se a internet cair, o corte fica no celular; tocar nele abre o compartilhamento do arquivo local.
-6. No navegador do celular, abra `http://<endereço-do-servidor>/c/<seu @>` para ver o canal público com os cortes.
+6. Toque no botão vermelho **■ (Encerrar)** e escolha **Salvar na galeria**. O jogo inteiro vira um único vídeo no álbum **"Lance"** da galeria. *Descartar vídeo* apaga a gravação, mas mantém os cortes.
+7. No navegador do celular, abra `http://<endereço-do-servidor>/c/<seu @>` para ver o canal público com os cortes.
 
 ## Problemas comuns
 

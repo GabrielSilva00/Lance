@@ -11,5 +11,9 @@ export interface DisplaySettings {
 
 export type Orientation = 'landscape' | 'portrait';
 
+/** Só gravar (vídeo no celular + cortes) ou gravar e transmitir ao vivo. */
+export type GameMode = 'record' | 'live';
+export const DEFAULT_MODE: GameMode = 'record';
+
 export const DEFAULT_DISPLAY: DisplaySettings = { scoreboard: true, clock: true };
 export const DEFAULT_ORIENTATION: Orientation = 'landscape';

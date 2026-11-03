@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { api, type DisplaySettings, type Game, type Orientation } from '../../api/client';
+import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
+import { LanceCamera } from '../../native/LanceCamera';
 import { Button, Choice, Field, Screen, Section, styles, ToggleRow } from '../../components/ui';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
 import { colors } from '../../theme';
@@ -14,6 +15,11 @@ const SPORTS = [
   { value: 'basquete', label: 'Basquete' },
   { value: 'handebol', label: 'Handebol' },
   { value: 'beach_tennis', label: 'Beach tennis' },
+] as const;
+
+const MODES = [
+  { value: 'record', label: 'Só gravar', icon: 'videocam-outline', hint: 'Vídeo no celular + cortes' },
+  { value: 'live', label: 'Gravar e transmitir', icon: 'radio-outline', hint: 'Live no YouTube, Instagram…' },
 ] as const;
 
 const FORMATS = [
@@ -57,6 +63,7 @@ export default function NewGame() {
   const [away, setAway] = useState('');
   const [homeColor, setHomeColor] = useState(TEAM_COLORS[0]!);
   const [awayColor, setAwayColor] = useState(TEAM_COLORS[1]!);
+  const [mode, setMode] = useState<GameMode>(DEFAULT_PREFS.mode);
   const [orientation, setOrientation] = useState<Orientation>(DEFAULT_PREFS.orientation);
   const [display, setDisplay] = useState<DisplaySettings>(DEFAULT_PREFS.display);
   const [visibility, setVisibility] = useState<Game['visibility']>('public');
@@ -66,6 +73,7 @@ export default function NewGame() {
   useEffect(() => {
     void loadPrefs().then((p) => {
       setSport(p.sport);
+      setMode(p.mode);
       setOrientation(p.orientation);
       setDisplay(p.display);
     });
@@ -74,7 +82,7 @@ export default function NewGame() {
   const create = async () => {
     setBusy(true);
     try {
-      await savePrefs({ sport, orientation, display });
+      await savePrefs({ sport, orientation, display, mode });
       const g = await api.createGame({
         sport,
         homeTeam: { name: home.trim() || 'Casa', color: homeColor },
@@ -83,6 +91,7 @@ export default function NewGame() {
         pin: visibility === 'private' ? pin : undefined,
         orientation,
         display,
+        mode,
       });
       router.replace(`/game/${g.id}/record`);
     } catch (e) {
@@ -96,6 +105,17 @@ export default function NewGame() {
 
   return (
     <Screen scroll>
+      <Section title="Tipo">
+        <Choice options={MODES} value={mode} onChange={setMode} />
+        <Text style={[styles.small, { marginTop: 8 }]}>
+          {mode === 'record'
+            ? 'Grava o jogo inteiro no celular. Ao encerrar, o vídeo completo vai para a galeria. Os cortes saem na hora.'
+            : LanceCamera.supportsLive
+              ? 'Grava no celular e transmite ao vivo. Os cortes continuam funcionando.'
+              : 'A transmissão chega na próxima versão. Por enquanto o jogo é gravado normalmente.'}
+        </Text>
+      </Section>
+
       <Section title="Times">
         <Field label="Time da casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
         <ColorPicker value={homeColor} onChange={setHomeColor} />

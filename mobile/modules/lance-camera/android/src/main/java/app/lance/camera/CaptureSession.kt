@@ -88,6 +88,8 @@ internal class CaptureSession(
   private var current: Segment? = null
   private var stopped = false
   private var seq = 0
+  /** Prefixo único por sessão: gravar de novo no mesmo jogo não sobrescreve pedaços. */
+  private val sessionId = System.currentTimeMillis()
   private var thermalListener: Any? = null
   private val rotateRunnable = Runnable { rotate(null) }
 
@@ -140,23 +142,37 @@ internal class CaptureSession(
     main.execute { rotate(done) }
   }
 
-  fun stop() {
+  /** Para a câmera; done é chamado depois que o último pedaço foi salvo. */
+  fun stop(done: (() -> Unit)? = null) {
     main.execute {
-      if (stopped) return@execute
+      if (stopped) {
+        done?.invoke()
+        return@execute
+      }
       stopped = true
       handler.removeCallbacks(rotateRunnable)
-      current?.recording?.stop()
+      val last = current
       current = null
-      unlistenThermal()
-      provider?.unbindAll()
-      effect?.close()
+      val release = {
+        unlistenThermal()
+        provider?.unbindAll()
+        effect?.close()
+        done?.invoke()
+      }
+      if (last?.recording != null) {
+        last.waiters += { _ -> release() }
+        last.recording?.stop()
+      } else {
+        release()
+      }
     }
   }
 
   @SuppressLint("MissingPermission")
   private fun startSegment() {
     if (stopped) return
-    val file = File(options.directory, "seg-%05d.mp4".format(seq++))
+    // Ordem alfabética = ordem de gravação (o vídeo completo junta nessa ordem).
+    val file = File(options.directory, "seg-%d-%05d.mp4".format(sessionId, seq++))
     val seg = Segment(file)
     var pending = recorder.prepareRecording(context, FileOutputOptions.Builder(file).build())
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

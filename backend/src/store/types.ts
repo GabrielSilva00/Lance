@@ -1,4 +1,4 @@
-import type { DisplaySettings, Orientation } from '../domain/display.js';
+import type { DisplaySettings, GameMode, Orientation } from '../domain/display.js';
 import type { Scoreboard, Team } from '../domain/scoreboard.js';
 import type { ClipTag } from '../domain/titles.js';
 
@@ -52,6 +52,7 @@ export interface Game {
   scoreboard: Scoreboard;
   display: DisplaySettings;
   orientation: Orientation;
+  mode: GameMode;
   createdAt: number;
 }
 

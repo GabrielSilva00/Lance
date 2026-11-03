@@ -265,7 +265,6 @@ for (const [name, enabled] of variants) {
       await store.updateGame(g.id, { status: 'live', liveStartedAt: Date.now() });
       const page1 = (await app.inject({ method: 'GET', url: `/j/${g.id}` })).body;
       expect(page1).not.toContain('class="card score');
-      expect(page1).toContain('class="portrait"');
 
       // corte com placar escondido: título sem placar e sem minuto
       await app.inject({ method: 'PUT', url: `/v1/games/${g.id}/scoreboard`, headers: rec.auth, payload: { home: 3, away: 1, period: 1, clockRunning: true, clockElapsedMs: 600_000 } });
@@ -280,6 +279,15 @@ for (const [name, enabled] of variants) {
       expect(page2).not.toContain('class="clock"');
       const c2 = (await app.inject({ method: 'POST', url: `/v1/games/${g.id}/clips`, headers: rec.auth, payload: { clientTapId: 'tap-display-02', tapAtDeviceMs: Date.now(), source: 'device', tag: 'gol' } })).json();
       expect(c2.clip.title).toBe('Gol • Azul 3 x 1 Branco');
+
+      // "Só gravar" (padrão): página sem player de live
+      expect(g.mode).toBe('record');
+      expect(page2).toContain('GRAVANDO AGORA');
+      expect(page2).not.toContain('id="player"');
+      await app.inject({ method: 'PATCH', url: `/v1/games/${g.id}`, headers: rec.auth, payload: { mode: 'live' } });
+      const page3 = (await app.inject({ method: 'GET', url: `/j/${g.id}` })).body;
+      expect(page3).toContain('id="player"');
+      expect(page3).toContain('class="portrait"');
 
       // só o dono muda
       const other = await login('outro@exemplo.com', 'Outro');

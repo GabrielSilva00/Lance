@@ -44,10 +44,11 @@ class LanceCameraModule : Module() {
       )
     }
 
+    // Resolve só depois que o último pedaço foi salvo (o vídeo completo precisa dele).
     AsyncFunction("stopSession") { promise: Promise ->
-      CameraRegistry.session?.stop()
+      val s = CameraRegistry.session
       CameraRegistry.session = null
-      promise.resolve(null)
+      if (s == null) promise.resolve(null) else s.stop { promise.resolve(null) }
     }
 
     // Fecha o pedaço atual agora (usado no toque do CORTAR) e espera ele ser salvo.
