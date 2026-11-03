@@ -15,6 +15,7 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 | [6. Publicar](docs/06-deploy.md) | **demo na Vercel pelo celular** e opções para o sistema completo |
 | [7. Android Studio](docs/07-android-studio.md) | **rodar o app no celular Android**: câmera, placar e CORTAR de verdade |
 | [8. Live no YouTube/Instagram](docs/08-live-youtube-instagram.md) | o que cada plataforma exige e como o Lance vai transmitir direto para elas |
+| [9. Prompt para o Android Studio](docs/09-prompt-android-studio.md) | **prompt pronto** para o assistente de IA terminar o que falta no Android |
 
 ## Testar agora (só com o celular)
 
