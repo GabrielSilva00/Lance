@@ -1,4 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { Album, Asset, requestPermissionsAsync } from 'expo-media-library';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -28,7 +29,30 @@ export default function ClipScreen() {
 
   if (!clip) return null;
 
+  // Corte guardado no celular (modo sem servidor): o arquivo já está aqui.
+  const local = clip.videoUrl?.startsWith('file:') ?? false;
+
+  const saveToGallery = async () => {
+    setBusy(true);
+    try {
+      const perm = await requestPermissionsAsync(true, ['video']);
+      if (!perm.granted) throw new Error('Permita salvar vídeos na galeria.');
+      const album = await Album.get('Lance');
+      const asset = await Asset.create(clip.videoUrl!, album ?? undefined);
+      if (!album) await Album.create('Lance', [asset], false);
+      Alert.alert('Salvo', 'O corte está na galeria, no álbum "Lance".');
+    } catch (e) {
+      Alert.alert('Não deu para salvar', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const download = async () => {
+    if (local) {
+      await Sharing.shareAsync(clip.videoUrl!, { mimeType: 'video/mp4', dialogTitle: clip.title });
+      return;
+    }
     setBusy(true);
     try {
       const dir = new Directory(Paths.cache, 'downloads');
@@ -76,10 +100,14 @@ export default function ClipScreen() {
       <Text style={[styles.h2, { fontSize: 20, marginTop: 14 }]}>{clip.title}</Text>
       <View style={[styles.row, { marginBottom: 8 }]}>
         {clip.durationSec != null && <Pill label={`${Math.round(clip.durationSec)} s`} icon="time-outline" />}
-        <Pill label={`${clip.downloads} downloads`} icon="download-outline" />
+        {local ? <Pill label="Neste celular" icon="phone-portrait-outline" /> : <Pill label={`${clip.downloads} downloads`} icon="download-outline" />}
       </View>
-      <Button title="Baixar e compartilhar" icon="download-outline" onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
-      <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
+      <Button title={local ? 'Compartilhar (WhatsApp, Instagram…)' : 'Baixar e compartilhar'} icon={local ? 'share-social-outline' : 'download-outline'} onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
+      {local ? (
+        <Button title="Salvar na galeria" icon="images-outline" variant="ghost" onPress={saveToGallery} loading={busy} />
+      ) : (
+        <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
+      )}
       {channel && (
         <Section title="Editar">
           <Field label="Título" value={title} onChangeText={setTitle} />

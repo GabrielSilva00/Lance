@@ -67,10 +67,11 @@ class LanceCameraModule : Module() {
       CameraRegistry.overlay = ScoreOverlay.from(overlay)
     }
 
-    AsyncFunction("concatSegments") { uris: List<String>, outputUri: String ->
+    // trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início).
+    AsyncFunction("concatSegments") { uris: List<String>, outputUri: String, trimStartMs: Double ->
       val out = fileFromUri(outputUri)
       out.parentFile?.mkdirs()
-      Mp4Concat.concat(uris.map { fileFromUri(it) }, out)
+      Mp4Concat.concat(uris.map { fileFromUri(it) }, out, (trimStartMs * 1000).toLong())
       mapOf("uri" to outputUri, "bytes" to out.length())
     }
 

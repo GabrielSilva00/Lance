@@ -46,7 +46,7 @@ function ClipTile({ clip }: { clip: Clip }) {
 }
 
 export default function ChannelScreen() {
-  const { channel, signOut } = useSession();
+  const { channel, signOut, offline } = useSession();
   const [clips, setClips] = useState<Clip[]>([]);
 
   useFocusEffect(
@@ -73,14 +73,16 @@ export default function ChannelScreen() {
               <Avatar name={channel.name} size={64} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.h1, { fontSize: 24 }]}>{channel.name}</Text>
-                <Text style={styles.muted}>@{channel.handle}</Text>
+                <Text style={styles.muted}>{offline ? 'Cortes guardados neste celular' : `@${channel.handle}`}</Text>
               </View>
             </View>
             <Card style={{ flexDirection: 'row', marginTop: 16 }}>
               <Stat value={clips.length} label="cortes" />
-              <Stat value={downloads} label="downloads" />
+              {!offline && <Stat value={downloads} label="downloads" />}
             </Card>
-            <Button title="Compartilhar canal" icon="share-social-outline" variant="soft" onPress={() => Share.share({ message: `Melhores momentos do ${channel.name}: ${url}` })} />
+            {!offline && (
+              <Button title="Compartilhar canal" icon="share-social-outline" variant="soft" onPress={() => Share.share({ message: `Melhores momentos do ${channel.name}: ${url}` })} />
+            )}
             <Text style={[styles.sectionTitle, { marginTop: 16 }]}>Melhores momentos</Text>
           </View>
         }
@@ -91,7 +93,9 @@ export default function ChannelScreen() {
           </Card>
         }
         renderItem={({ item }) => <ClipTile clip={item} />}
-        ListFooterComponent={<Button title="Sair" icon="log-out-outline" variant="ghost" onPress={signOut} style={{ marginTop: 24 }} />}
+        ListFooterComponent={
+          <Button title={offline ? 'Sair do modo sem servidor' : 'Sair'} icon="log-out-outline" variant="ghost" onPress={signOut} style={{ marginTop: 24 }} />
+        }
       />
     </Screen>
   );

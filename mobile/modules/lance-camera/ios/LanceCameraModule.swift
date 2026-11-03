@@ -23,7 +23,7 @@ public class LanceCameraModule: Module {
     Function("setLiveBitrate") { (_: Int) in }
     Function("setOverlay") { (_: [String: Any]) in }
 
-    AsyncFunction("concatSegments") { (uris: [String], outputUri: String) -> [String: Any] in
+    AsyncFunction("concatSegments") { (uris: [String], outputUri: String, _: Double) -> [String: Any] in
       let out = URL(string: outputUri)!
       FileManager.default.createFile(atPath: out.path, contents: nil)
       let handle = try FileHandle(forWritingTo: out)

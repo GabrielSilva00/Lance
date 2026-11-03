@@ -1,9 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, getApiUrl, setApiUrl, setToken, type Channel, type User } from '../api/client';
+import { api, getApiUrl, offlineProfile, setApiUrl, setOffline, setToken, type Channel, type User } from '../api/client';
 
 const KEY = 'lance.token';
 const SERVER_KEY = 'lance.server';
+/** Nome de quem usa o modo sem servidor (presença = modo ligado). */
+const OFFLINE_KEY = 'lance.offline';
 
 interface Session {
   ready: boolean;
@@ -12,6 +14,9 @@ interface Session {
   setServer(url: string): Promise<void>;
   user: User | null;
   channel: Channel | null;
+  /** Modo sem servidor: tudo fica neste celular. */
+  offline: boolean;
+  enterOffline(name: string): Promise<void>;
   signIn(token: string, user: User, channel: Channel): Promise<void>;
   signOut(): Promise<void>;
   setChannel(c: Channel): void;
@@ -24,6 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [channel, setChannel] = useState<Channel | null>(null);
   const [apiUrl, setApiUrlState] = useState(getApiUrl());
+  const [offline, setOfflineState] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -31,6 +37,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (server) {
         setApiUrl(server);
         setApiUrlState(getApiUrl());
+      }
+      const offlineName = await SecureStore.getItemAsync(OFFLINE_KEY);
+      if (offlineName) {
+        setOffline(true, offlineName);
+        const p = offlineProfile();
+        setUser(p.user);
+        setChannel(p.channel);
+        setOfflineState(true);
+        setReady(true);
+        return;
       }
       const t = await SecureStore.getItemAsync(KEY);
       if (t) {
@@ -60,14 +76,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setApiUrlState(getApiUrl());
   }, []);
 
+  const enterOffline = useCallback(async (name: string) => {
+    const n = name.trim() || 'Meu celular';
+    await SecureStore.setItemAsync(OFFLINE_KEY, n);
+    setOffline(true, n);
+    const p = offlineProfile();
+    setUser(p.user);
+    setChannel(p.channel);
+    setOfflineState(true);
+  }, []);
+
   const signOut = useCallback(async () => {
+    await SecureStore.deleteItemAsync(OFFLINE_KEY);
+    setOffline(false);
+    setOfflineState(false);
     await SecureStore.deleteItemAsync(KEY);
     setToken(null);
     setUser(null);
     setChannel(null);
   }, []);
 
-  return <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, signIn, signOut, setChannel }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, offline, enterOffline, signIn, signOut, setChannel }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

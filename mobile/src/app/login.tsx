@@ -2,12 +2,12 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { api } from '../api/client';
-import { Button, Field, Icon, Screen, Section, styles } from '../components/ui';
+import { Button, Card, Field, Icon, Screen, Section, styles } from '../components/ui';
 import { colors } from '../theme';
 import { useSession } from '../state/session';
 
 export default function Login() {
-  const { signIn, apiUrl, setServer } = useSession();
+  const { signIn, apiUrl, setServer, enterOffline } = useSession();
   const [server, setServerInput] = useState(apiUrl);
   const [destination, setDestination] = useState('');
   const [name, setName] = useState('');
@@ -68,8 +68,23 @@ export default function Login() {
 
       {!sent ? (
         <>
+          <Field label="Seu nome" value={name} onChangeText={setName} autoComplete="name" placeholder="Ex.: Pai do João" />
+          <Card style={{ borderColor: colors.accent, borderWidth: 1.5 }}>
+            <Text style={[styles.p, { fontSize: 17 }]}>Usar só neste celular</Text>
+            <Text style={[styles.small, { marginVertical: 6 }]}>
+              Sem conta e sem servidor: grave, corte e salve os lances na galeria ou mande no WhatsApp. Ideal para testar agora.
+            </Text>
+            <Button
+              title="Começar sem servidor"
+              icon="phone-portrait-outline"
+              onPress={async () => {
+                await enterOffline(name);
+                router.replace('/');
+              }}
+            />
+          </Card>
+          <Text style={[styles.small, { textAlign: 'center', marginTop: 16 }]}>ou entre com o servidor (canal público, Pix)</Text>
           <Section title="Seus dados">
-            <Field label="Seu nome (aparece no canal)" value={name} onChangeText={setName} autoComplete="name" />
             <Field
               label="Celular com DDD ou e-mail"
               value={destination}

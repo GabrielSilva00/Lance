@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { localStore, OFFLINE_PLAN } from '../state/localStore';
 
 export const DEFAULT_API_URL: string =
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'http://localhost:8080';
@@ -198,7 +199,7 @@ async function req<T>(method: string, path: string, body?: unknown, timeoutMs = 
   }
 }
 
-export const api = {
+const remoteApi = {
   serverTime: () => req<{ serverTimeMs: number }>('GET', '/v1/time', undefined, 3000).then((r) => r.serverTimeMs),
   requestCode: (destination: string) => req<{ destination: string; devCode?: string }>('POST', '/v1/auth/otp/request', { destination }),
   verifyCode: (destination: string, code: string, displayName?: string) =>
@@ -239,3 +240,56 @@ export const api = {
   updateClip: (id: string, patch: { title?: string; tags?: string[] }) => req<Clip>('PATCH', `/v1/clips/${id}`, patch),
   deleteClip: (id: string) => req<void>('DELETE', `/v1/clips/${id}`),
 };
+
+// ---------- modo sem servidor (tudo neste celular) ----------
+
+let offline = false;
+let offlineName = 'Meu celular';
+
+export function setOffline(on: boolean, name?: string) {
+  offline = on;
+  if (name) offlineName = name;
+}
+export function isOffline(): boolean {
+  return offline;
+}
+
+export function offlineProfile(): { user: User; channel: Channel } {
+  return {
+    user: { id: 'local', displayName: offlineName, destination: '' },
+    channel: { id: 'local', handle: 'neste-celular', name: offlineName, bio: '', watermarkEnabled: false, defaultClipSeconds: 30 },
+  };
+}
+
+const localApi: Partial<Record<keyof typeof remoteApi, (...args: never[]) => Promise<unknown>>> = {
+  serverTime: async () => Date.now(),
+  myGames: async () => ({ games: await localStore.games() }),
+  createGame: async (g: Parameters<typeof remoteApi.createGame>[0]) => localStore.createGame(g),
+  game: async (id: string) => {
+    const g = await localStore.game(id);
+    if (!g) throw new ApiError(404, 'jogo não encontrado');
+    return g;
+  },
+  startGame: async (id: string) => localStore.updateGame(id, { status: 'live' }),
+  finishGame: async (id: string) => localStore.updateGame(id, { status: 'ended' }),
+  updateGame: async (id: string, patch: Partial<Game>) => localStore.updateGame(id, patch),
+  putScoreboard: async (id: string, sb: Omit<Scoreboard, 'clockUpdatedAtMs'>) => localStore.setScoreboard(id, sb),
+  gameClips: async (id: string) => ({ clips: (await localStore.clips()).filter((c) => c.gameId === id) }),
+  channel: async () => ({ channel: offlineProfile().channel, games: await localStore.games(), clips: await localStore.clips() }),
+  clip: async (id: string) => {
+    const c = await localStore.clip(id);
+    if (!c) throw new ApiError(404, 'corte não encontrado');
+    return c;
+  },
+  updateClip: async (id: string, patch: { title?: string; tags?: string[] }) => localStore.updateClip(id, patch),
+  deleteClip: async (id: string) => localStore.deleteClip(id),
+  myPlan: async () => OFFLINE_PLAN,
+};
+
+/** Servidor quando há; no modo sem servidor, o armazenamento do celular. */
+export const api: typeof remoteApi = new Proxy(remoteApi, {
+  get(target, key: keyof typeof remoteApi) {
+    if (!offline) return target[key];
+    return localApi[key] ?? (() => Promise.reject(new ApiError(0, 'Disponível só com servidor (o app está no modo sem servidor).')));
+  },
+});

@@ -58,7 +58,8 @@ export interface LanceCameraModule {
   setLiveBitrate(kbps: number): void;
   setOverlay(overlay: Overlay): void;
   /** Junta segmentos locais (MP4) em um único MP4, sem recodificar. */
-  concatSegments(uris: string[], outputUri: string): Promise<{ uri: string; bytes: number }>;
+  /** trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início). */
+  concatSegments(uris: string[], outputUri: string, trimStartMs: number): Promise<{ uri: string; bytes: number }>;
   deleteFiles(uris: string[]): Promise<void>;
   getThermalState(): ThermalState;
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]): { remove(): void };

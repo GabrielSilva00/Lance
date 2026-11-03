@@ -12,6 +12,15 @@ O que **ainda não** funciona: a **live** (transmissão RTMP/SRT). O botão some
 
 > Este código nativo não pôde ser compilado no ambiente onde foi escrito, porque o Android SDK e o repositório do Google estavam bloqueados por rede. Os arquivos que usam só APIs do Android foram checados com o compilador Kotlin; a parte do CameraX, não. Se o build falhar, copie o erro da aba **Build** do Android Studio e me mande.
 
+## Jeito mais rápido: APK pronto, sem servidor
+
+1. No celular, baixe o APK mais recente em https://github.com/GabrielSilva00/Lance/releases/tag/apk-teste. Ele é gerado sozinho a cada mudança.
+2. Instale e permita "instalar apps de fontes desconhecidas" quando o Android pedir.
+3. Abra o app, digite seu nome e toque em **Começar sem servidor**.
+4. Grave, corte e abra os cortes em **Meus cortes**: **Compartilhar** (WhatsApp, Instagram) ou **Salvar na galeria**. Ao encerrar, o jogo inteiro pode ir para a galeria.
+
+Nesse modo, tudo fica no celular: não há canal público, link de corte, plano nem Pix. Para isso, use o servidor (passos abaixo).
+
 ## 1. Pré-requisitos no PC
 
 - **Node.js 22 LTS** (https://nodejs.org).

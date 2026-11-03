@@ -7,7 +7,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { api, ApiError, type Clip, type DisplaySettings, type Game } from '../api/client';
+import { api, ApiError, isOffline, type Clip, type DisplaySettings, type Game } from '../api/client';
+import { autoClipTitle } from '../lib/titles';
+import { localStore } from './localStore';
 import { syncClock } from '../lib/clock';
 import { PROFILES, recommend, type Recommendation, type ThermalState } from '../lib/health';
 import { newTapId } from '../lib/ids';
@@ -257,7 +259,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         const release = ring.current.pin(cover.segments);
         try {
           const out = new File(dir('clips'), `${clientTapId}.mp4`);
-          localUri = (await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri)).uri;
+          // corta no começo da janela (no quadro-chave anterior; ~1 s de precisão)
+          localUri = (await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri, Math.max(0, cover.offsetMs))).uri;
         } catch (e) {
           patchRecent(clientTapId, { state: 'erro', error: (e as Error).message });
           return;
@@ -267,6 +270,30 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         }
       }
       if (localUri) patchRecent(clientTapId, { localUri });
+
+      // Sem servidor: o corte já está pronto no celular.
+      if (isOffline() && localUri) {
+        const elapsed = elapsedAt(score, tapAtDeviceMs);
+        const minute = opts.display.clock && (score.clockRunning || elapsed > 0) ? Math.floor(elapsed / 60_000) + 1 : null;
+        const clip = await localStore.addClip({
+          gameId: game.id,
+          uri: localUri,
+          title: autoClipTitle({
+            home: game.homeTeam.name,
+            away: game.awayTeam.name,
+            score: opts.display.scoreboard ? { home: score.home, away: score.away } : null,
+            period: score.period,
+            minute,
+            tag,
+          }),
+          tag,
+          seconds: opts.seconds,
+          tappedAtMs: tapAtDeviceMs,
+        });
+        patchRecent(clientTapId, { clip, state: 'pronto' });
+        return;
+      }
+
       await queue.enqueue({
         clientTapId,
         gameId: game.id,
@@ -279,7 +306,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       });
       void queue.flush(send);
     },
-    [game, opts.seconds, send, patchRecent],
+    [game, opts.seconds, opts.display.scoreboard, opts.display.clock, score, send, patchRecent],
   );
 
   // Acompanha os cortes até ficarem prontos.

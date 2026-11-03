@@ -16,7 +16,12 @@ import java.nio.ByteBuffer
 internal object Mp4Concat {
   private const val DEFAULT_BUFFER = 2 * 1024 * 1024
 
-  fun concat(inputs: List<File>, output: File) {
+  /**
+   * @param trimStartUs onde o corte começa dentro do primeiro pedaço. O vídeo
+   *   começa no quadro-chave anterior mais próximo (CameraX gera um por segundo),
+   *   então a precisão é de ~1 s, sem recodificar.
+   */
+  fun concat(inputs: List<File>, output: File, trimStartUs: Long = 0L) {
     val files = inputs.filter { it.exists() && it.length() > 0 }
     require(files.isNotEmpty()) { "nenhum pedaço para juntar" }
     if (output.exists()) output.delete()
@@ -46,7 +51,9 @@ internal object Mp4Concat {
       val buffer = ByteBuffer.allocate(bufferSize)
       val info = MediaCodec.BufferInfo()
       var offsetUs = 0L
-      for (file in files) {
+      val firstCutUs = if (trimStartUs > 0) previousKeyframeUs(files.first(), trimStartUs) else -1L
+      for ((index, file) in files.withIndex()) {
+        val cutUs = if (index == 0) firstCutUs else -1L
         val ex = MediaExtractor()
         ex.setDataSource(file.absolutePath)
         val map = mutableMapOf<Int, Int>()
@@ -64,8 +71,9 @@ internal object Mp4Concat {
           if (size < 0) break
           val dst = map[ex.sampleTrackIndex]
           val t = ex.sampleTime
-          if (dst != null && t >= 0) {
-            if (firstUs < 0) firstUs = t
+          // antes do ponto de corte (só no primeiro pedaço): descarta vídeo e áudio
+          if (dst != null && t >= 0 && (cutUs < 0 || t >= cutUs)) {
+            if (firstUs < 0) firstUs = if (cutUs >= 0) cutUs else t
             val rel = t - firstUs
             info.offset = 0
             info.size = size
@@ -83,6 +91,22 @@ internal object Mp4Concat {
     } finally {
       if (started) runCatching { muxer.stop() }
       muxer.release()
+    }
+  }
+
+  /** Tempo do quadro-chave de vídeo em ou antes de `us` (0 se não achar). */
+  private fun previousKeyframeUs(file: File, us: Long): Long {
+    val ex = MediaExtractor()
+    return try {
+      ex.setDataSource(file.absolutePath)
+      val video = (0 until ex.trackCount).firstOrNull { kindOf(ex.getTrackFormat(it)) == "video" } ?: return 0L
+      ex.selectTrack(video)
+      ex.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+      ex.sampleTime.coerceAtLeast(0L)
+    } catch (e: Exception) {
+      0L
+    } finally {
+      ex.release()
     }
   }
 

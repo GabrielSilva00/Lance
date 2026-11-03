@@ -181,3 +181,12 @@ describe('placar local', () => {
     expect(addPoint(addPoint(s, 'home', -1), 'away', 1)).toMatchObject({ home: 0, away: 1 });
   });
 });
+
+describe('título automático (modo sem servidor)', () => {
+  it('igual ao do servidor, respeitando placar e tempo escondidos', async () => {
+    const { autoClipTitle } = await import('../src/lib/titles');
+    expect(autoClipTitle({ home: 'Tigres', away: 'Leões', score: { home: 2, away: 1 }, period: 2, minute: 23, tag: 'gol' })).toBe("Gol • Tigres 2 x 1 Leões • 2ºT 23'");
+    expect(autoClipTitle({ home: 'A', away: 'B', score: null, minute: null })).toBe('Lance • A x B');
+    expect(autoClipTitle({ home: 'A', away: 'B', score: { home: 0, away: 0 }, minute: 5, tag: 'defesa' })).toBe("Defesa • A 0 x 0 B • 5'");
+  });
+});

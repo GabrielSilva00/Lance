@@ -1,0 +1,23 @@
+/** Mesmo título automático do servidor (backend/src/domain/titles.ts), para o modo sem servidor. */
+const TAG_LABEL: Record<string, string> = {
+  gol: 'Gol',
+  defesa: 'Defesa',
+  falta: 'Falta',
+  jogada: 'Jogada',
+  cartao: 'Cartão',
+  ponto: 'Ponto',
+  cesta: 'Cesta',
+};
+
+export function autoClipTitle(t: {
+  home: string;
+  away: string;
+  score: { home: number; away: number } | null;
+  period?: number | null;
+  minute?: number | null;
+  tag?: string | null;
+}): string {
+  const parts = [t.tag ? (TAG_LABEL[t.tag] ?? 'Lance') : 'Lance', t.score ? `${t.home} ${t.score.home} x ${t.score.away} ${t.away}` : `${t.home} x ${t.away}`];
+  if (t.minute != null) parts.push(t.period && t.period > 1 ? `${t.period}ºT ${t.minute}'` : `${t.minute}'`);
+  return parts.join(' • ');
+}

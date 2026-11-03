@@ -42,7 +42,7 @@ function GameCard({ game }: { game: Game }) {
 }
 
 export default function Home() {
-  const { ready, user, channel } = useSession();
+  const { ready, user, channel, offline } = useSession();
   const [games, setGames] = useState<Game[]>([]);
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export default function Home() {
               </View>
               <Link href="/channel" asChild>
                 <Pressable style={[styles.row, { padding: 8 }]} accessibilityLabel="Meu canal">
-                  <Text style={{ color: colors.accent, fontWeight: '800' }}>@{channel?.handle}</Text>
+                  <Text style={{ color: colors.accent, fontWeight: '800' }}>{offline ? 'Meus cortes' : `@${channel?.handle}`}</Text>
                   <Icon name="chevron-forward" size={16} color={colors.accent} />
                 </Pressable>
               </Link>
@@ -111,7 +111,16 @@ export default function Home() {
               <Button title="Novo jogo com times" icon="options-outline" variant="ghost" onPress={() => router.push('/game/new')} />
             </Card>
 
-            {plan && (
+            {offline && (
+              <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Icon name="phone-portrait-outline" color={colors.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.p}>Modo sem servidor</Text>
+                  <Text style={styles.small}>Jogos e cortes ficam neste celular. Salve na galeria ou mande no WhatsApp.</Text>
+                </View>
+              </Card>
+            )}
+            {plan && !offline && (
               <Pressable onPress={() => router.push('/plans')} style={({ pressed }) => pressed && { opacity: 0.7 }}>
                 <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Icon name={plan.plan === 'free' ? 'rocket-outline' : 'star'} color={colors.accent} />

@@ -34,6 +34,7 @@ export async function saveFullRecording(gameId: string): Promise<{ segments: num
   await LanceCamera.concatSegments(
     segments.map((f) => f.uri),
     out.uri,
+    0,
   );
 
   const album = await Album.get(ALBUM);
