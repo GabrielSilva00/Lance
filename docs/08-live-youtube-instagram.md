@@ -17,7 +17,14 @@ Fontes: [YouTube Help: transmitir em várias plataformas](https://support.google
 
 A maioria dessas fontes são guias de terceiros. As regras mudam, então confira nas páginas oficiais antes de lançar.
 
-## Como vai funcionar no Lance
+## Como usar (já está no app)
+
+1. **YouTube:** YouTube Studio → *Criar* → *Transmitir ao vivo* → *Transmissão*. Copie a **chave**. No Lance: *Novo jogo* → *Gravar e transmitir* → *YouTube* → cole a chave (o servidor já vem preenchido). A chave fica salva no celular para os próximos jogos.
+2. **Instagram:** conta profissional, no computador abra instagram.com → *Criar* → *Ao vivo*, copie **URL** e **chave**. No Lance escolha *Instagram* e o formato *Em pé*; a URL e a chave são coladas na tela da câmera ao tocar em **INICIAR LIVE** (a chave muda a cada live). Depois que o vídeo aparecer na prévia do Instagram, clique em *Ir ao vivo* lá.
+3. **Facebook:** Live Producer → *Chave de transmissão* (ligue a persistente) e cole no Lance.
+4. Na câmera: **INICIAR LIVE**. O selo **AO VIVO · YOUTUBE** aparece no topo. Se a internet cair o app reconecta sozinho (selo *RECONECTANDO*) e a gravação e os cortes continuam. Em *Ajustes* dá para trocar o destino.
+
+## Como funciona no Lance
 
 ```
 celular (câmera + placar no vídeo) ──RTMPS──▶ YouTube / Facebook / Instagram

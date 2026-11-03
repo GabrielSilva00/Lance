@@ -2,15 +2,16 @@
 
 O que funciona no Android nesta versão:
 
-- **Câmera de verdade** (CameraX) com o **placar desenhado no vídeo**.
+- **Câmera de verdade** (RootEncoder) com o **placar desenhado no vídeo**.
+- **Live** para YouTube, Instagram, Facebook ou qualquer servidor RTMP/RTMPS, ao mesmo tempo que grava e corta.
 - **Gravação contínua no celular** em pedaços de 4 s.
 - **CORTAR** e as marcações (Gol, Defesa, Falta, Jogada): o app fecha o pedaço atual, junta os últimos segundos no próprio celular e envia ao servidor, que corta os 30 s exatos e publica no canal.
 - **Corte salvo mesmo sem internet**: ele fica no celular, a fila envia quando a rede volta e dá para compartilhar o arquivo antes disso.
 - Login, jogos, canal, página do corte, baixar e compartilhar.
 
-O que **ainda não** funciona: a **live** (transmissão RTMP/SRT). O botão some no Android e os cortes vêm do celular.
+Durante a live os cortes continuam saindo do celular; quem assiste no YouTube/Instagram só assiste.
 
-> Este código nativo não pôde ser compilado no ambiente onde foi escrito, porque o Android SDK e o repositório do Google estavam bloqueados por rede. Os arquivos que usam só APIs do Android foram checados com o compilador Kotlin; a parte do CameraX, não. Se o build falhar, copie o erro da aba **Build** do Android Studio e me mande.
+> Este código nativo não pôde ser compilado no ambiente onde foi escrito, porque o Android SDK e o repositório do Google estavam bloqueados por rede. Os arquivos que usam só APIs do Android foram checados com o compilador Kotlin; a parte do RootEncoder é compilada no GitHub Actions. Se o build falhar, copie o erro da aba **Build** do Android Studio e me mande.
 
 ## Jeito mais rápido: APK pronto, sem servidor
 
@@ -83,7 +84,7 @@ Isso cria a pasta `mobile/android`, o projeto que o Android Studio abre. Ela nã
 1. Na tela **Entrar**, em **Servidor**, digite o endereço do passo 3 e toque em **Testar conexão**.
 2. Digite seu nome e celular ou e-mail e toque em **Receber código**. Em modo de teste o código já vem preenchido; toque em **Entrar**.
 3. Toque em **Novo jogo com times** e escolha:
-   - **Tipo:** *Só gravar* (gravação normal, sem live) ou *Gravar e transmitir*. A live ainda não existe no Android, então os dois gravam normalmente por enquanto.
+   - **Tipo:** *Só gravar* (gravação normal, sem live) ou *Gravar e transmitir*. Em *Gravar e transmitir*, escolha a plataforma e cole a chave (veja o doc 08).
    - **Formato do vídeo:** *Deitado* ou *Em pé*. A tela da câmera trava nesse formato.
    - **O que aparece no vídeo:** *Placar* e/ou *Tempo de jogo*. Desligando os dois, o vídeo sai limpo.
    - Depois disso, **Gravar agora** usa as mesmas escolhas.
