@@ -16,7 +16,7 @@ App para gravar e transmitir ao vivo jogos amadores, semiprofissionais e de base
 | [7. Android Studio](docs/07-android-studio.md) | **rodar o app no celular Android**: câmera, placar e CORTAR de verdade |
 | [8. Live no YouTube/Instagram](docs/08-live-youtube-instagram.md) | o que cada plataforma exige e como o Lance vai transmitir direto para elas |
 | [9. Prompt para o Android Studio](docs/09-prompt-android-studio.md) | **prompt pronto** para o assistente de IA terminar o que falta no Android |
-| [10. Divulgação e monetização](docs/10-estrategia-divulgacao.md) | público certo, canais orgânicos, planos e preços, plano de 90 dias e mensagens prontas |
+| [10. Divulgação e planos](docs/10-estrategia-divulgacao.md) | para quem é, os 3 planos e como divulgar em 3 passos |
 
 ## Testar agora (só com o celular)
 
