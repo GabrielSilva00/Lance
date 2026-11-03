@@ -1,0 +1,75 @@
+# Gera o APK do app Lance (Android) nos servidores do GitHub, que já têm o Android SDK.
+# Resultado: artefato "lance-apk" e o release "apk-teste" com o .apk para baixar no celular.
+name: APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/sports-recording-live-app-n4xrw3]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck e testes
+        run: npm run typecheck && npm test
+
+      - name: Gerar projeto Android (expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+        env:
+          EXPO_NO_TELEMETRY: '1'
+
+      - name: Compilar APK (release, assinado com a chave de debug)
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "lance-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lance-apk
+          path: mobile/lance-*.apk
+          retention-days: 14
+
+      - name: Publicar no release "apk-teste" (download direto no celular)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-teste --cleanup-tag --yes || true
+          gh release create apk-teste lance-*.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "APK de teste (${GITHUB_SHA::7})" \
+            --notes "APK de teste do Lance gerado a partir de ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Instale no Android permitindo 'fontes desconhecidas'. Passo a passo: docs/07-android-studio.md."

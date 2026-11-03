@@ -164,6 +164,16 @@ export function registerPages(app: FastifyInstance, ctx: Ctx) {
     const game = clip ? await store.getGame(clip.gameId) : null;
     if (!clip || !game) return notFound(reply, 'Corte');
     const url = `${base}/k/${clip.id}`;
+    if (clip.expiresAt != null && clip.expiresAt <= Date.now()) {
+      return html(
+        reply,
+        410,
+        layout(
+          { title: 'Corte expirou', url },
+          `<h1>Este corte expirou</h1><p class="muted">No plano grátis os cortes ficam guardados por 7 dias. Com o Pro, ficam para sempre.</p>`,
+        ),
+      );
+    }
     if (!(await canViewGame(ctx, req, game))) return html(reply, 403, layout({ title: 'Jogo privado', url }, pinForm(url)));
 
     const v = await clipView(ctx, clip);

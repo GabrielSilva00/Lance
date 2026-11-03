@@ -1,5 +1,6 @@
 import { loadConfig } from './config.js';
 import { clipJobHandler } from './jobs/clipWorker.js';
+import { purgeExpiredClips } from './jobs/retention.js';
 import { MemoryQueue, PostgresQueue, type JobQueue } from './jobs/queue.js';
 import { resolveFfmpeg } from './media/ffmpeg.js';
 import { createStorage } from './media/storage.js';
@@ -27,7 +28,13 @@ if (cfg.databaseUrl) {
 const storage = createStorage(cfg);
 const app = buildApp({ cfg, store, storage, queue, logger: true });
 
-if (role !== 'api') queue.start(clipJobHandler({ store, storage, cfg, log: app.log }));
+if (role !== 'api') {
+  queue.start(clipJobHandler({ store, storage, cfg, log: app.log }));
+  // Cortes do grátis vencidos (7 dias): apaga a cada hora.
+  const purge = () => purgeExpiredClips(store, storage).then((n) => n && app.log.info({ n }, 'cortes vencidos apagados')).catch((e) => app.log.error(e));
+  void purge();
+  setInterval(purge, 3600_000).unref();
+}
 if (role !== 'worker') {
   await app.listen({ port: cfg.port, host: cfg.host });
   console.log(`\n  Lance rodando. No app, use o servidor: ${cfg.publicBaseUrl}\n  (celular e PC na mesma rede Wi-Fi)\n  FFmpeg: ${cfg.ffmpegPath}\n`);

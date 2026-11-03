@@ -7,7 +7,9 @@ import { registerDemo } from './demo/routes.js';
 import { HttpError, type Ctx } from './context.js';
 import type { JobQueue } from './jobs/queue.js';
 import { LocalStorage, type ObjectStorage } from './media/storage.js';
+import { FakeProvider, MercadoPagoProvider, type PaymentProvider } from './payments/provider.js';
 import { registerApi } from './routes/api.js';
+import { registerPayments } from './routes/payments.js';
 import { registerLocalFiles } from './routes/files.js';
 import { registerMediaHooks } from './routes/media.js';
 import type { Store } from './store/types.js';
@@ -19,6 +21,12 @@ export interface AppDeps {
   storage: ObjectStorage;
   queue: JobQueue;
   logger?: boolean;
+  /** Para testes; por padrão Mercado Pago (com token) ou o provedor de teste. */
+  paymentProvider?: PaymentProvider;
+}
+
+export function createPaymentProvider(cfg: Config): PaymentProvider {
+  return cfg.payments.mpAccessToken ? new MercadoPagoProvider(cfg.payments.mpAccessToken) : new FakeProvider();
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -26,7 +34,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const ctx: Ctx = { cfg: deps.cfg, store: deps.store, storage: deps.storage, queue: deps.queue };
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
+    if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message, ...err.extra });
     if (err instanceof ZodError) {
       return reply.code(400).send({ error: 'dados inválidos', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
     }
@@ -45,6 +53,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.options('/*', async (_req, reply) => reply.code(204).send());
 
   registerApi(app, ctx);
+  registerPayments(app, ctx, deps.paymentProvider ?? createPaymentProvider(deps.cfg));
   registerMediaHooks(app, ctx);
   registerPages(app, ctx);
   if (deps.storage instanceof LocalStorage) registerLocalFiles(app, deps.storage);

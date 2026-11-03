@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
 import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
-import type { Channel, Clip, Game, OtpRecord, Store, User } from './types.js';
+import type { Channel, Clip, Game, OtpRecord, Payment, Store, User } from './types.js';
 
 type Row = Record<string, unknown>;
 
@@ -16,6 +16,9 @@ const CHANNEL_COLS = {
   watermarkEnabled: 'watermark_enabled',
   defaultClipSeconds: 'default_clip_seconds',
   allowViewerClips: 'allow_viewer_clips',
+  plan: 'plan',
+  planExpiresAt: 'plan_expires_at',
+  gameCredits: 'game_credits',
 } as const;
 
 const GAME_COLS = {
@@ -34,6 +37,7 @@ const GAME_COLS = {
   display: 'display',
   orientation: 'orientation',
   mode: 'mode',
+  pass: 'pass',
 } as const;
 const GAME_JSON = new Set(['home_team', 'away_team', 'scoreboard', 'display']);
 
@@ -58,6 +62,18 @@ const CLIP_COLS = {
   error: 'error',
   readyAt: 'ready_at',
   downloads: 'downloads',
+  expiresAt: 'expires_at',
+} as const;
+
+const PAYMENT_COLS = {
+  status: 'status',
+  providerId: 'provider_id',
+  pixCopyPaste: 'pix_copy_paste',
+  pixQrBase64: 'pix_qr_base64',
+  expiresAt: 'expires_at',
+  approvedAt: 'approved_at',
+  fulfilled: 'fulfilled',
+  gameId: 'game_id',
 } as const;
 
 function toChannel(r: Row): Channel {
@@ -70,6 +86,9 @@ function toChannel(r: Row): Channel {
     watermarkEnabled: r.watermark_enabled as boolean,
     defaultClipSeconds: num(r.default_clip_seconds),
     allowViewerClips: r.allow_viewer_clips as boolean,
+    plan: (r.plan as Channel['plan']) ?? 'free',
+    planExpiresAt: numOrNull(r.plan_expires_at),
+    gameCredits: num(r.game_credits ?? 0),
     createdAt: num(r.created_at),
   };
 }
@@ -93,6 +112,7 @@ function toGame(r: Row): Game {
     display: (r.display as Game['display']) ?? { ...DEFAULT_DISPLAY },
     orientation: (r.orientation as Game['orientation']) ?? DEFAULT_ORIENTATION,
     mode: (r.mode as Game['mode']) ?? DEFAULT_MODE,
+    pass: Boolean(r.pass),
     createdAt: num(r.created_at),
   };
 }
@@ -123,6 +143,7 @@ function toClip(r: Row): Clip {
     error: (r.error as string | null) ?? null,
     readyAt: numOrNull(r.ready_at),
     downloads: num(r.downloads),
+    expiresAt: numOrNull(r.expires_at),
     createdAt: num(r.created_at),
   };
 }
@@ -204,9 +225,10 @@ export class PostgresStore implements Store {
 
   async createChannel(c: Channel) {
     await this.pool.query(
-      `INSERT INTO channels (id, owner_id, handle, name, bio, watermark_enabled, default_clip_seconds, allow_viewer_clips, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [c.id, c.ownerId, c.handle, c.name, c.bio, c.watermarkEnabled, c.defaultClipSeconds, c.allowViewerClips, c.createdAt],
+      `INSERT INTO channels (id, owner_id, handle, name, bio, watermark_enabled, default_clip_seconds, allow_viewer_clips, created_at,
+         plan, plan_expires_at, game_credits)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [c.id, c.ownerId, c.handle, c.name, c.bio, c.watermarkEnabled, c.defaultClipSeconds, c.allowViewerClips, c.createdAt, c.plan, c.planExpiresAt, c.gameCredits],
     );
   }
   async getChannel(id: string) {
@@ -227,8 +249,8 @@ export class PostgresStore implements Store {
   async createGame(g: Game) {
     await this.pool.query(
       `INSERT INTO games (id, channel_id, title, sport, home_team, away_team, visibility, pin_hash, stream_key, status,
-         scheduled_at, live_started_at, ended_at, scoreboard, created_at, display, orientation, mode)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+         scheduled_at, live_started_at, ended_at, scoreboard, created_at, display, orientation, mode, pass)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         g.id,
         g.channelId,
@@ -248,6 +270,7 @@ export class PostgresStore implements Store {
         JSON.stringify(g.display),
         g.orientation,
         g.mode,
+        g.pass,
       ],
     );
   }
@@ -272,8 +295,8 @@ export class PostgresStore implements Store {
     await this.pool.query(
       `INSERT INTO clips (id, game_id, channel_id, created_by, client_tap_id, origin, source, status, seconds, window_start_ms, window_end_ms,
          tapped_at_ms, title, tags, score_home, score_away, game_minute, video_key, thumb_key, size_bytes, duration_sec,
-         error, ready_at, downloads, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+         error, ready_at, downloads, created_at, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
       [
         c.id,
         c.gameId,
@@ -300,6 +323,7 @@ export class PostgresStore implements Store {
         c.readyAt,
         c.downloads,
         c.createdAt,
+        c.expiresAt,
       ],
     );
   }
@@ -322,7 +346,7 @@ export class PostgresStore implements Store {
   }
   async listClipsByGame(gameId: string, opts: { readyOnly?: boolean; limit?: number } = {}) {
     const r = await this.pool.query(
-      `SELECT * FROM clips WHERE game_id = $1 ${opts.readyOnly ? "AND status = 'ready'" : ''}
+      `SELECT * FROM clips WHERE game_id = $1 AND (expires_at IS NULL OR expires_at > ${Date.now()}) ${opts.readyOnly ? "AND status = 'ready'" : ''}
        ORDER BY tapped_at_ms DESC LIMIT $2`,
       [gameId, opts.limit ?? 100],
     );
@@ -331,11 +355,54 @@ export class PostgresStore implements Store {
   async listClipsByChannel(channelId: string, opts: { publicOnly?: boolean; limit?: number } = {}) {
     const r = await this.pool.query(
       `SELECT c.* FROM clips c JOIN games g ON g.id = c.game_id
-       WHERE c.channel_id = $1 AND c.status = 'ready' ${opts.publicOnly ? "AND g.visibility = 'public'" : ''}
+       WHERE c.channel_id = $1 AND c.status = 'ready' AND (c.expires_at IS NULL OR c.expires_at > ${Date.now()}) ${opts.publicOnly ? "AND g.visibility = 'public'" : ''}
        ORDER BY c.tapped_at_ms DESC LIMIT $2`,
       [channelId, opts.limit ?? 50],
     );
     return r.rows.map(toClip);
+  }
+
+  async countGamesByChannelSince(channelId: string, sinceMs: number) {
+    const r = await this.pool.query('SELECT count(*)::int AS n FROM games WHERE channel_id = $1 AND created_at >= $2', [channelId, sinceMs]);
+    return r.rows[0].n as number;
+  }
+  async countClipsByGame(gameId: string) {
+    const r = await this.pool.query("SELECT count(*)::int AS n FROM clips WHERE game_id = $1 AND status <> 'failed'", [gameId]);
+    return r.rows[0].n as number;
+  }
+  async clearClipExpiry(filter: { channelId: string } | { gameId: string }) {
+    if ('channelId' in filter) await this.pool.query('UPDATE clips SET expires_at = NULL WHERE channel_id = $1', [filter.channelId]);
+    else await this.pool.query('UPDATE clips SET expires_at = NULL WHERE game_id = $1', [filter.gameId]);
+  }
+  async listExpiredClips(now: number, limit: number) {
+    const r = await this.pool.query('SELECT * FROM clips WHERE expires_at IS NOT NULL AND expires_at <= $1 LIMIT $2', [now, limit]);
+    return r.rows.map(toClip);
+  }
+
+  async createPayment(p: Payment) {
+    await this.pool.query(
+      `INSERT INTO payments (id, channel_id, user_id, product, game_id, amount_cents, status, provider, provider_id,
+         pix_copy_paste, pix_qr_base64, expires_at, approved_at, fulfilled, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [p.id, p.channelId, p.userId, p.product, p.gameId, p.amountCents, p.status, p.provider, p.providerId,
+        p.pixCopyPaste, p.pixQrBase64, p.expiresAt, p.approvedAt, p.fulfilled, p.createdAt],
+    );
+  }
+  async getPayment(id: string) {
+    return this.one('SELECT * FROM payments WHERE id = $1', [id], toPayment);
+  }
+  async updatePayment(id: string, patch: Partial<Payment>) {
+    const { sql, values } = buildSet(patch, PAYMENT_COLS);
+    if (!sql) return this.getPayment(id);
+    return this.one(`UPDATE payments SET ${sql} WHERE id = $1 RETURNING *`, [id, ...values], toPayment);
+  }
+  async markPaymentFulfilled(id: string) {
+    const r = await this.pool.query('UPDATE payments SET fulfilled = TRUE WHERE id = $1 AND fulfilled = FALSE', [id]);
+    return r.rowCount === 1;
+  }
+  async hasApprovedPayment(channelId: string, products: string[]) {
+    const r = await this.pool.query("SELECT 1 FROM payments WHERE channel_id = $1 AND status = 'approved' AND product = ANY($2) LIMIT 1", [channelId, products]);
+    return r.rowCount! > 0;
   }
 
   async close() {
@@ -348,6 +415,26 @@ function toUser(r: Row): User {
     id: r.id as string,
     destination: r.destination as string,
     displayName: r.display_name as string,
+    createdAt: num(r.created_at),
+  };
+}
+
+function toPayment(r: Row): Payment {
+  return {
+    id: r.id as string,
+    channelId: r.channel_id as string,
+    userId: r.user_id as string,
+    product: r.product as Payment['product'],
+    gameId: (r.game_id as string | null) ?? null,
+    amountCents: num(r.amount_cents),
+    status: r.status as Payment['status'],
+    provider: r.provider as Payment['provider'],
+    providerId: (r.provider_id as string | null) ?? null,
+    pixCopyPaste: (r.pix_copy_paste as string | null) ?? null,
+    pixQrBase64: (r.pix_qr_base64 as string | null) ?? null,
+    expiresAt: num(r.expires_at),
+    approvedAt: numOrNull(r.approved_at),
+    fulfilled: Boolean(r.fulfilled),
     createdAt: num(r.created_at),
   };
 }

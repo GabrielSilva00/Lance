@@ -53,6 +53,8 @@ export interface RecentClip {
   /** Arquivo do corte no celular (antes de terminar o envio). */
   localUri?: string;
   error?: string;
+  /** Ex.: LIMIT_CLIPS quando o plano grátis bateu o limite de cortes. */
+  code?: string;
 }
 
 export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean; display: DisplaySettings }) {
@@ -93,7 +95,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         return 'done';
       } catch (e) {
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
-          patchRecent(tap.clientTapId, { state: 'erro' });
+          patchRecent(tap.clientTapId, { state: 'erro', error: e.message, code: e.code });
           return 'drop';
         }
         return 'retry';

@@ -32,6 +32,14 @@ export interface Config {
   workerConcurrency: number;
   /** Live de teste + botão CORTAR em /demo (sem banco nem servidor de mídia). */
   demo: { enabled: boolean; assetsDir: string };
+  payments: {
+    /** Mercado Pago quando há token; senão o provedor de teste. */
+    mpAccessToken: string | null;
+    /** Segredo do webhook do Mercado Pago (valida x-signature). */
+    mpWebhookSecret: string | null;
+    /** Permite "simular pagamento" com o provedor de teste (nunca em produção). */
+    devPayments: boolean;
+  };
 }
 
 /** Primeiro IPv4 da rede local (para o celular alcançar o PC no Wi-Fi). */
@@ -82,5 +90,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     watermarkFont: env.WATERMARK_FONT ?? null,
     workerConcurrency: Number(env.WORKER_CONCURRENCY ?? 2),
     demo: { enabled: env.DEMO_MODE === 'true', assetsDir: env.DEMO_ASSETS_DIR ?? 'demo-assets' },
+    payments: {
+      mpAccessToken: env.MP_ACCESS_TOKEN || null,
+      mpWebhookSecret: env.MP_WEBHOOK_SECRET || null,
+      devPayments: (env.DEV_PAYMENTS ?? (env.NODE_ENV === 'production' ? 'false' : 'true')) === 'true',
+    },
   };
 }

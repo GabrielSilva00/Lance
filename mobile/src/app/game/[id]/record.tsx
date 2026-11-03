@@ -1,9 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,12 +18,13 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, type DisplaySettings, type Game } from '../../../api/client';
+import { api, ApiError, formatBRL, type DisplaySettings, type Game, type MyPlan } from '../../../api/client';
 import { Icon, ToggleRow, type IconName } from '../../../components/ui';
 import { addPoint, elapsedAt, formatClock, nextPeriod, toggleClock } from '../../../lib/scoreboard';
 import { CameraPreview } from '../../../native/CameraPreview';
 import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { deleteRecording, saveFullRecording } from '../../../state/fullRecording';
+import { offerUpgrade, startCheckout } from '../../../state/checkout';
 import { useSession } from '../../../state/session';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
 import { colors } from '../../../theme';
@@ -101,6 +102,20 @@ function Recorder({ game }: { game: Game }) {
   const streaming = game.mode === 'live';
 
   const r = useRecorder(game, { seconds, saverMode: saver, display });
+
+  // Plano e "jogo avulso" (recarrega ao voltar da tela do Pix).
+  const [plan, setPlan] = useState<MyPlan | null>(null);
+  const [pass, setPass] = useState(game.pass);
+  useFocusEffect(
+    useCallback(() => {
+      api.myPlan().then(setPlan).catch(() => {});
+      api
+        .myGames()
+        .then((res) => setPass(res.games.find((g) => g.id === game.id)?.pass ?? false))
+        .catch(() => {});
+    }, [game.id]),
+  );
+  const fullVideoAllowed = pass || (plan?.limits.fullVideo ?? false);
   const toast = useToast();
   const flash = useRef(new Animated.Value(0)).current;
 
@@ -119,7 +134,10 @@ function Recorder({ game }: { game: Game }) {
     if (key === lastState.current) return;
     lastState.current = key;
     if (c.state === 'pronto') toast.show(`Pronto: ${c.clip?.title ?? 'corte'}`, 'ok');
-    if (c.state === 'erro') toast.show(c.error ?? 'Não deu para salvar o corte', 'error');
+    if (c.state === 'erro') {
+      toast.show(c.error ?? 'Não deu para salvar o corte', 'error');
+      if (c.code?.startsWith('LIMIT_')) offerUpgrade(new ApiError(402, c.error ?? 'Limite do plano grátis', c.code, ['game_pass', 'pro_month']), game.id);
+    }
   }, [r.recent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Salva a escolha no servidor (página de quem assiste e títulos dos cortes seguem).
@@ -161,7 +179,17 @@ function Recorder({ game }: { game: Game }) {
     Alert.alert('Encerrar gravação?', 'Os cortes já feitos continuam no seu canal.', [
       { text: 'Continuar', style: 'cancel' },
       { text: 'Descartar vídeo', style: 'destructive', onPress: () => void end(false) },
-      { text: 'Salvar na galeria', onPress: () => void end(true) },
+      fullVideoAllowed
+        ? { text: 'Salvar na galeria', onPress: () => void end(true) }
+        : {
+            text: 'Salvar na galeria (Pro)',
+            onPress: () =>
+              Alert.alert('Jogo inteiro na galeria', 'Salvar o vídeo completo do jogo é do Pro. Libere só este jogo ou assine.', [
+                { text: 'Agora não', style: 'cancel' },
+                { text: `Este jogo (${formatBRL(490)})`, onPress: () => void startCheckout('game_pass', game.id) },
+                { text: 'Ver planos', onPress: () => router.push('/plans') },
+              ]),
+          },
     ]);
 
   const now = Date.now();

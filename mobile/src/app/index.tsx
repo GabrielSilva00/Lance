@@ -1,9 +1,10 @@
 import { Link, Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, Text, View } from 'react-native';
-import { api, type Game } from '../api/client';
+import { api, type Game, type MyPlan } from '../api/client';
 import { Avatar, Button, Card, Icon, Pill, Screen, styles } from '../components/ui';
 import { loadPrefs } from '../state/prefs';
+import { offerUpgrade } from '../state/checkout';
 import { useSession } from '../state/session';
 import { colors } from '../theme';
 
@@ -43,11 +44,15 @@ function GameCard({ game }: { game: Game }) {
 export default function Home() {
   const { ready, user, channel } = useSession();
   const [games, setGames] = useState<Game[]>([]);
+  const [plan, setPlan] = useState<MyPlan | null>(null);
   const [busy, setBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      if (user) api.myGames().then((r) => setGames(r.games)).catch(() => {});
+      if (user) {
+        api.myGames().then((r) => setGames(r.games)).catch(() => {});
+        api.myPlan().then(setPlan).catch(() => {});
+      }
     }, [user]),
   );
 
@@ -71,7 +76,7 @@ export default function Home() {
       });
       router.push(`/game/${g.id}/record`);
     } catch (e) {
-      Alert.alert('Sem conexão', (e as Error).message);
+      if (!offerUpgrade(e)) Alert.alert('Sem conexão', (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -105,6 +110,26 @@ export default function Home() {
               <Button title="Gravar agora" icon="videocam" big onPress={quickStart} loading={busy} />
               <Button title="Novo jogo com times" icon="options-outline" variant="ghost" onPress={() => router.push('/game/new')} />
             </Card>
+
+            {plan && (
+              <Pressable onPress={() => router.push('/plans')} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Icon name={plan.plan === 'free' ? 'rocket-outline' : 'star'} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.p}>
+                      {plan.plan === 'free' ? 'Plano grátis' : plan.plan === 'pro' ? 'Pro' : 'Time'}
+                      {plan.plan !== 'free' && plan.planExpiresAt ? ` · até ${new Date(plan.planExpiresAt).toLocaleDateString('pt-BR')}` : ''}
+                    </Text>
+                    <Text style={styles.small}>
+                      {plan.plan === 'free'
+                        ? `${plan.usage.gamesThisMonth} de ${plan.limits.gamesPerMonth} jogos este mês${plan.gameCredits ? ` · ${plan.gameCredits} jogo avulso` : ''}`
+                        : 'Jogos e cortes ilimitados'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.accent, fontWeight: '800' }}>{plan.plan === 'free' ? 'Ver Pro' : 'Planos'}</Text>
+                </Card>
+              </Pressable>
+            )}
 
             <Text style={[styles.sectionTitle, { marginTop: 24 }]}>Seus jogos</Text>
           </View>

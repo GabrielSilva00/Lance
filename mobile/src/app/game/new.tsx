@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
 import { LanceCamera } from '../../native/LanceCamera';
 import { Button, Choice, Field, Screen, Section, styles, ToggleRow } from '../../components/ui';
+import { offerUpgrade } from '../../state/checkout';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
 import { colors } from '../../theme';
 
@@ -95,7 +96,7 @@ export default function NewGame() {
       });
       router.replace(`/game/${g.id}/record`);
     } catch (e) {
-      Alert.alert('Ops', (e as Error).message);
+      if (!offerUpgrade(e)) Alert.alert('Ops', (e as Error).message);
     } finally {
       setBusy(false);
     }

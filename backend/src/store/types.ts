@@ -1,4 +1,5 @@
 import type { DisplaySettings, GameMode, Orientation } from '../domain/display.js';
+import type { PlanId, ProductId } from '../domain/plans.js';
 import type { Scoreboard, Team } from '../domain/scoreboard.js';
 import type { ClipTag } from '../domain/titles.js';
 
@@ -27,6 +28,11 @@ export interface Channel {
   defaultClipSeconds: number;
   /** Fase 2: espectadores podem publicar cortes no canal do jogo. */
   allowViewerClips: boolean;
+  /** Plano pago (vale até planExpiresAt; depois volta ao grátis). */
+  plan: PlanId;
+  planExpiresAt: number | null;
+  /** "Jogos avulsos" comprados e ainda não usados. */
+  gameCredits: number;
   createdAt: number;
 }
 
@@ -53,6 +59,8 @@ export interface Game {
   display: DisplaySettings;
   orientation: Orientation;
   mode: GameMode;
+  /** Jogo avulso pago: tudo do Pro neste jogo. */
+  pass: boolean;
   createdAt: number;
 }
 
@@ -86,6 +94,30 @@ export interface Clip {
   error: string | null;
   readyAt: number | null;
   downloads: number;
+  /** Plano grátis: o corte some depois desta data. null = para sempre. */
+  expiresAt: number | null;
+  createdAt: number;
+}
+
+export type PaymentStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+
+export interface Payment {
+  id: string;
+  channelId: string;
+  userId: string;
+  product: ProductId;
+  /** Jogo liberado pelo "jogo avulso" (se comprado de dentro de um jogo). */
+  gameId: string | null;
+  amountCents: number;
+  status: PaymentStatus;
+  provider: 'mercadopago' | 'fake';
+  providerId: string | null;
+  pixCopyPaste: string | null;
+  pixQrBase64: string | null;
+  expiresAt: number;
+  approvedAt: number | null;
+  /** Benefício já entregue (evita entregar duas vezes). */
+  fulfilled: boolean;
   createdAt: number;
 }
 
@@ -119,6 +151,21 @@ export interface Store {
   listClipsByGame(gameId: string, opts?: { readyOnly?: boolean; limit?: number }): Promise<Clip[]>;
   /** Cortes prontos do canal, apenas de jogos públicos quando publicOnly. */
   listClipsByChannel(channelId: string, opts?: { publicOnly?: boolean; limit?: number }): Promise<Clip[]>;
+
+  countGamesByChannelSince(channelId: string, sinceMs: number): Promise<number>;
+  /** Cortes que contam no limite do jogo (não conta os que falharam). */
+  countClipsByGame(gameId: string): Promise<number>;
+  /** Plano pago ou jogo avulso: os cortes deixam de expirar. */
+  clearClipExpiry(filter: { channelId: string } | { gameId: string }): Promise<void>;
+  listExpiredClips(now: number, limit: number): Promise<Clip[]>;
+
+  createPayment(p: Payment): Promise<void>;
+  getPayment(id: string): Promise<Payment | null>;
+  updatePayment(id: string, patch: Partial<Omit<Payment, 'id' | 'channelId' | 'userId' | 'createdAt'>>): Promise<Payment | null>;
+  /** Já pagou este produto alguma vez (preço de primeiro mês só vale uma vez). */
+  hasApprovedPayment(channelId: string, products: string[]): Promise<boolean>;
+  /** Marca como entregue; true só para quem marcou primeiro (atômico). */
+  markPaymentFulfilled(id: string): Promise<boolean>;
 
   close(): Promise<void>;
 }

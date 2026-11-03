@@ -18,9 +18,16 @@ export class HttpError extends Error {
   constructor(
     readonly statusCode: number,
     message: string,
+    /** Campos extras na resposta (ex.: code e offer para a tela de planos). */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
+}
+
+/** 402: limite do plano grátis. O app abre a tela de planos com a oferta. */
+export function planLimit(code: string, message: string, offer: string[] = ['pro_month', 'game_pass']) {
+  return new HttpError(402, message, { code, offer });
 }
 
 export async function currentUser(ctx: Ctx, req: FastifyRequest): Promise<User | null> {

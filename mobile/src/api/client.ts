@@ -21,9 +21,61 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Ex.: LIMIT_GAMES, LIMIT_CLIPS (402 = limite do plano grátis). */
+    readonly code?: string,
+    /** Produtos sugeridos para liberar (ex.: ['pro_month', 'game_pass']). */
+    readonly offer?: ProductId[],
   ) {
     super(message);
   }
+}
+
+export type PlanId = 'free' | 'pro' | 'team';
+export type ProductId = 'pro_month' | 'pro_year' | 'team_month' | 'game_pass';
+
+export interface PlanLimits {
+  gamesPerMonth: number | null;
+  clipsPerGame: number | null;
+  clipSeconds: number[];
+  retentionDays: number | null;
+  forcedWatermark: boolean;
+  fullVideo: boolean;
+  members: number;
+  sponsorLogo: boolean;
+}
+
+export interface Product {
+  id: ProductId;
+  title: string;
+  description: string;
+  priceCents: number;
+  introPriceCents?: number;
+  priceForYouCents: number;
+}
+
+export interface MyPlan {
+  plan: PlanId;
+  planExpiresAt: number | null;
+  gameCredits: number;
+  limits: PlanLimits;
+  usage: { gamesThisMonth: number };
+  products: Product[];
+  provider: 'mercadopago' | 'fake';
+}
+
+export interface Payment {
+  id: string;
+  product: ProductId;
+  title: string;
+  gameId: string | null;
+  amountCents: number;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+  provider: 'mercadopago' | 'fake';
+  pix: { copyPaste: string; qrBase64: string; expiresAt: number } | null;
+}
+
+export function formatBRL(cents: number): string {
+  return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 }
 
 export interface Team {
@@ -76,6 +128,8 @@ export interface Game {
   visibility: 'public' | 'unlisted' | 'private';
   status: 'scheduled' | 'live' | 'ended';
   scoreboard: Scoreboard;
+  /** Jogo avulso pago: tudo do Pro neste jogo. */
+  pass: boolean;
   display: DisplaySettings;
   orientation: Orientation;
   mode: GameMode;
@@ -134,7 +188,10 @@ async function req<T>(method: string, path: string, body?: unknown, timeoutMs = 
     }
     if (r.status === 204) return undefined as T;
     const json = await r.json().catch(() => ({}));
-    if (!r.ok) throw new ApiError(r.status, (json as { error?: string }).error ?? `erro ${r.status}`);
+    if (!r.ok) {
+      const j = json as { error?: string; code?: string; offer?: ProductId[] };
+      throw new ApiError(r.status, j.error ?? `erro ${r.status}`, j.code, j.offer);
+    }
     return json as T;
   } finally {
     clearTimeout(timer);
@@ -175,6 +232,10 @@ export const api = {
   ) => req<{ clip: Clip; upload: Upload | null }>('POST', `/v1/games/${gameId}/clips`, tap, 8000),
   clipUploaded: (id: string) => req<{ clip: Clip }>('POST', `/v1/clips/${id}/uploaded`),
   clip: (id: string) => req<Clip>('GET', `/v1/clips/${id}`),
+  myPlan: () => req<MyPlan>('GET', '/v1/me/plan'),
+  createPayment: (product: ProductId, gameId?: string) => req<Payment>('POST', '/v1/payments', { product, gameId }, 20_000),
+  payment: (id: string) => req<Payment>('GET', `/v1/payments/${id}`),
+  devApprovePayment: (id: string) => req<Payment>('POST', `/v1/payments/${id}/dev-approve`),
   updateClip: (id: string, patch: { title?: string; tags?: string[] }) => req<Clip>('PATCH', `/v1/clips/${id}`, patch),
   deleteClip: (id: string) => req<void>('DELETE', `/v1/clips/${id}`),
 };

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { normalizeDestination, signToken } from '../auth.js';
 import {
+  planLimit,
   clipView,
   gameView,
   hashPin,
@@ -15,6 +16,7 @@ import {
 import { computeClipWindow, isAllowedClipSeconds, ALLOWED_CLIP_SECONDS } from '../domain/clipWindow.js';
 import { handleFromName, newId, newOtpCode, newSecret, safeEqual, sha256 } from '../domain/ids.js';
 import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
+import { effectivePlan, limitsFor, monthStartBrt, PLAN_LIMITS } from '../domain/plans.js';
 import { emptyScoreboard, gameMinute } from '../domain/scoreboard.js';
 import { autoClipTitle, CLIP_TAGS, downloadFileName } from '../domain/titles.js';
 import { clipKeys, JOB_CUT_LIVE, JOB_FINALIZE_DEVICE } from '../jobs/clipWorker.js';
@@ -142,6 +144,9 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
         watermarkEnabled: true,
         defaultClipSeconds: 30,
         allowViewerClips: false,
+        plan: 'free',
+        planExpiresAt: null,
+        gameCredits: 0,
         createdAt: Date.now(),
       };
       await store.createChannel(channel);
@@ -170,6 +175,13 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       .parse(req.body);
     if (patch.handle && patch.handle !== channel.handle && (await store.getChannelByHandle(patch.handle))) {
       throw new HttpError(409, 'esse @ já está em uso');
+    }
+    const limits = PLAN_LIMITS[effectivePlan(channel)];
+    if (patch.watermarkEnabled === false && limits.forcedWatermark) {
+      throw planLimit('PLAN_WATERMARK', 'Tirar a marca d’água é do plano Pro.', ['pro_month']);
+    }
+    if (patch.defaultClipSeconds != null && !limits.clipSeconds.includes(patch.defaultClipSeconds)) {
+      throw planLimit('PLAN_DURATION', 'No plano grátis os cortes têm 30 s. Escolher 15, 45 ou 60 s é do Pro.', ['pro_month']);
     }
     return store.updateChannel(channel.id, patch);
   });
@@ -204,8 +216,18 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     const { channel } = await requireOwnChannel(ctx, req);
     const body = createGameBody.parse(req.body);
     if (body.visibility === 'private' && !body.pin) throw new HttpError(400, 'jogo privado precisa de PIN');
-    const id = newId();
     const now = Date.now();
+    // Grátis: 2 jogos por mês. Um "jogo avulso" comprado antes libera mais um (com tudo do Pro).
+    let pass = false;
+    const limit = PLAN_LIMITS[effectivePlan(channel, now)].gamesPerMonth;
+    if (limit != null && (await store.countGamesByChannelSince(channel.id, monthStartBrt(now))) >= limit) {
+      if (channel.gameCredits <= 0) {
+        throw planLimit('LIMIT_GAMES', `O plano grátis grava ${limit} jogos por mês. Assine o Pro ou pague só este jogo.`);
+      }
+      await store.updateChannel(channel.id, { gameCredits: channel.gameCredits - 1 });
+      pass = true;
+    }
+    const id = newId();
     const game: Game = {
       id,
       channelId: channel.id,
@@ -224,6 +246,7 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       display: body.display,
       orientation: body.orientation,
       mode: body.mode,
+      pass,
       createdAt: now,
     };
     await store.createGame(game);
@@ -282,7 +305,16 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     if (body.source === 'live' && game.liveStartedAt == null) {
       throw new HttpError(409, 'a live não começou; envie o corte do aparelho (source=device)');
     }
-    const seconds = body.seconds ?? channel.defaultClipSeconds;
+    const limits = limitsFor(channel, game.pass);
+    if (limits.clipsPerGame != null && (await store.countClipsByGame(game.id)) >= limits.clipsPerGame) {
+      throw planLimit(
+        'LIMIT_CLIPS',
+        `O plano grátis faz ${limits.clipsPerGame} cortes por jogo. Libere este jogo ou assine o Pro.`,
+      );
+    }
+    // Duração fora do plano (ex.: 60 s no grátis) vira a duração permitida, para o toque não se perder.
+    const wanted = body.seconds ?? channel.defaultClipSeconds;
+    const seconds = limits.clipSeconds.includes(wanted) ? wanted : limits.clipSeconds[0]!;
     const tapServerMs = body.tapAtDeviceMs + body.clockOffsetMs;
     const win = computeClipWindow({ kind: 'recorder', tapAtDeviceMs: body.tapAtDeviceMs, clockOffsetMs: body.clockOffsetMs }, seconds, {
       ingestDelayMs: cfg.media.ingestDelayMs,
@@ -324,6 +356,8 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
       error: null,
       readyAt: null,
       downloads: 0,
+      // Grátis: o corte fica guardado por 7 dias.
+      expiresAt: limits.retentionDays != null ? Date.now() + limits.retentionDays * 24 * 3600_000 : null,
       createdAt: Date.now(),
     };
     await store.createClip(clip);
@@ -375,6 +409,9 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
   async function viewableClip(req: Parameters<typeof requireUser>[1]) {
     const clip = await store.getClip((req.params as { id: string }).id);
     if (!clip) throw new HttpError(404, 'corte não encontrado');
+    if (clip.expiresAt != null && clip.expiresAt <= Date.now()) {
+      throw new HttpError(410, 'Este corte expirou (o plano grátis guarda os cortes por 7 dias).');
+    }
     await requireViewableGame(ctx, req, clip.gameId);
     return clip;
   }

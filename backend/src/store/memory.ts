@@ -1,4 +1,6 @@
-import type { Channel, Clip, Game, OtpRecord, Store, User } from './types.js';
+import type { Channel, Clip, Game, OtpRecord, Payment, Store, User } from './types.js';
+
+const alive = (c: Clip, now = Date.now()) => c.expiresAt == null || c.expiresAt > now;
 
 /** Store em memória para desenvolvimento rápido e testes. */
 export class MemoryStore implements Store {
@@ -7,6 +9,7 @@ export class MemoryStore implements Store {
   private channels = new Map<string, Channel>();
   private games = new Map<string, Game>();
   private clips = new Map<string, Clip>();
+  private payments = new Map<string, Payment>();
 
   async getUser(id: string) {
     return this.users.get(id) ?? null;
@@ -99,7 +102,7 @@ export class MemoryStore implements Store {
   }
   async listClipsByGame(gameId: string, opts: { readyOnly?: boolean; limit?: number } = {}) {
     return [...this.clips.values()]
-      .filter((c) => c.gameId === gameId && (!opts.readyOnly || c.status === 'ready'))
+      .filter((c) => c.gameId === gameId && alive(c) && (!opts.readyOnly || c.status === 'ready'))
       .sort((a, b) => b.tappedAtMs - a.tappedAtMs)
       .slice(0, opts.limit ?? 100)
       .map((c) => structuredClone(c));
@@ -107,12 +110,53 @@ export class MemoryStore implements Store {
   async listClipsByChannel(channelId: string, opts: { publicOnly?: boolean; limit?: number } = {}) {
     return [...this.clips.values()]
       .filter((c) => {
-        if (c.channelId !== channelId || c.status !== 'ready') return false;
+        if (c.channelId !== channelId || c.status !== 'ready' || !alive(c)) return false;
         return !opts.publicOnly || this.games.get(c.gameId)?.visibility === 'public';
       })
       .sort((a, b) => b.tappedAtMs - a.tappedAtMs)
       .slice(0, opts.limit ?? 50)
       .map((c) => structuredClone(c));
+  }
+
+  async countGamesByChannelSince(channelId: string, sinceMs: number) {
+    return [...this.games.values()].filter((g) => g.channelId === channelId && g.createdAt >= sinceMs).length;
+  }
+  async countClipsByGame(gameId: string) {
+    return [...this.clips.values()].filter((c) => c.gameId === gameId && c.status !== 'failed').length;
+  }
+  async clearClipExpiry(filter: { channelId: string } | { gameId: string }) {
+    for (const c of this.clips.values()) {
+      if ('channelId' in filter ? c.channelId === filter.channelId : c.gameId === filter.gameId) c.expiresAt = null;
+    }
+  }
+  async listExpiredClips(now: number, limit: number) {
+    return [...this.clips.values()]
+      .filter((c) => c.expiresAt != null && c.expiresAt <= now)
+      .slice(0, limit)
+      .map((c) => structuredClone(c));
+  }
+
+  async createPayment(p: Payment) {
+    this.payments.set(p.id, { ...p });
+  }
+  async getPayment(id: string) {
+    const p = this.payments.get(id);
+    return p ? { ...p } : null;
+  }
+  async updatePayment(id: string, patch: Partial<Payment>) {
+    const p = this.payments.get(id);
+    if (!p) return null;
+    Object.assign(p, patch);
+    return { ...p };
+  }
+  async markPaymentFulfilled(id: string) {
+    const p = this.payments.get(id);
+    if (!p || p.fulfilled) return false;
+    p.fulfilled = true;
+    return true;
+  }
+  async hasApprovedPayment(channelId: string, products: string[]) {
+    return [...this.payments.values()].some((p) => p.channelId === channelId && p.status === 'approved' && products.includes(p.product));
   }
 
   async close() {}

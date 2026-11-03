@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
@@ -70,7 +71,7 @@ export function Field(props: TextInputProps & { label: string }) {
   );
 }
 
-export function Card(props: { children: ReactNode; style?: ViewStyle }) {
+export function Card(props: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, props.style]}>{props.children}</View>;
 }
 

@@ -59,6 +59,5 @@ Chame 10 pais ou treinadores que já filmam jogos. Mande a mensagem abaixo e aju
 ## O que falta no app para vender
 
 1. Botão **"Grave os jogos do seu time"** na página de cada corte.
-2. **Pagamento por Pix** (assinatura e por jogo).
-3. **Limites do grátis** no app e no servidor (2 jogos/mês, 5 cortes/jogo, 7 dias), com a oferta do Pro na hora em que o limite chega.
-4. **Logo do time e do patrocinador** no vídeo.
+2. ~~Pagamento por Pix~~ e ~~limites do grátis~~: **feitos** (docs/11-pagamentos-pix.md). Falta ligar a conta do Mercado Pago.
+3. **Logo do time e do patrocinador** no vídeo (plano Time).

@@ -36,7 +36,7 @@ function ffmpegBinary(): string {
 
 const app = Fastify({ logger: true, trustProxy: true, routerOptions: { maxParamLength: 1024 } });
 app.setErrorHandler((err, req, reply) => {
-  if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
+  if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message, ...err.extra });
   if (err instanceof ZodError) return reply.code(400).send({ error: 'dados inválidos' });
   req.log.error(err);
   return reply.code(500).send({ error: 'erro interno' });

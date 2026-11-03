@@ -84,6 +84,8 @@ for (const [name, enabled] of variants) {
       expect(rec.handle).toBe('paidojoao');
       const me = await app.inject({ method: 'GET', url: '/v1/me', headers: rec.auth });
       expect(me.json().user.destination).toBe('+5511987654321');
+      // Este fluxo testa os recursos sem limites; os limites do grátis estão em plans.test.ts.
+      await store.updateChannel(me.json().channel.id, { plan: 'pro', planExpiresAt: Date.now() + 365 * 24 * 3600_000 });
       expect((await app.inject({ method: 'GET', url: '/v1/me' })).statusCode).toBe(401);
     });
 

@@ -25,6 +25,8 @@ export default function RootLayout() {
           <Stack.Screen name="game/[id]/record" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="channel" options={{ title: 'Meu canal' }} />
           <Stack.Screen name="clip/[id]" options={{ title: 'Corte' }} />
+          <Stack.Screen name="plans" options={{ title: 'Planos' }} />
+          <Stack.Screen name="pix/[id]" options={{ title: 'Pagar com Pix' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

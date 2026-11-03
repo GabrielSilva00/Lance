@@ -5,6 +5,7 @@ import type { Config } from '../config.js';
 import { isMultivariant, parseMediaPlaylist, parseMultivariant, selectSegments, type SegmentSelection } from '../domain/hls.js';
 import { assembleSegments, cutClip, fetchText, makeThumbnail, probeDurationSec, type MediaTools } from '../media/ffmpeg.js';
 import type { ObjectStorage } from '../media/storage.js';
+import { limitsFor } from '../domain/plans.js';
 import type { Clip, Game, Store } from '../store/types.js';
 import type { Job } from './queue.js';
 
@@ -75,8 +76,11 @@ async function waitForWindow(deps: WorkerDeps, url: string, clip: Clip): Promise
 }
 
 async function watermarkFor(deps: WorkerDeps, clip: Clip): Promise<string | null> {
-  const ch = await deps.store.getChannel(clip.channelId);
-  return ch?.watermarkEnabled ? `LANCE • @${ch.handle}` : null;
+  const [ch, game] = await Promise.all([deps.store.getChannel(clip.channelId), deps.store.getGame(clip.gameId)]);
+  if (!ch) return null;
+  // Grátis: marca obrigatória (é a divulgação). Pro/jogo avulso: quem grava escolhe.
+  const limits = limitsFor(ch, game?.pass ?? false);
+  return limits.forcedWatermark || ch.watermarkEnabled ? `LANCE • @${ch.handle}` : null;
 }
 
 async function publish(deps: WorkerDeps, clip: Clip, workDir: string, input: string, offsetSec: number, durationSec: number) {
