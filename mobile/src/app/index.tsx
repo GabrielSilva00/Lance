@@ -117,6 +117,11 @@ export default function Home() {
               </Pressable>
             </View>
 
+            <Pressable onPress={() => router.push('/live-help')} style={s.planLine}>
+              <Text style={s.planText}>LIVE NO YOUTUBE E INSTAGRAM</Text>
+              <Text style={[s.planText, { color: colors.accent }]}>PASSO A PASSO →</Text>
+            </Pressable>
+
             {freeLine && (
               <Pressable onPress={() => router.push('/plans')} style={s.planLine}>
                 <Text style={s.planText}>{freeLine}</Text>

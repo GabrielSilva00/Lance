@@ -45,6 +45,7 @@ export default function RootLayout() {
           <Stack.Screen name="clip/[id]" options={{ title: 'CORTE' }} />
           <Stack.Screen name="plans" options={{ title: 'PLANOS' }} />
           <Stack.Screen name="pix/[id]" options={{ title: 'PIX' }} />
+          <Stack.Screen name="live-help" options={{ title: 'COMO FAZER A LIVE' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

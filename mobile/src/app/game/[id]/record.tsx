@@ -592,6 +592,15 @@ function LiveSheet(p: {
             ))}
           </View>
           <Text style={s.sheetHint}>{info.help}</Text>
+          <Pressable
+            onPress={() => {
+              p.onClose();
+              router.push({ pathname: '/live-help', params: { platform: p.platform } });
+            }}
+            style={{ paddingVertical: 6 }}
+          >
+            <Text style={[s.platformText, { color: colors.accent }]}>VER PASSO A PASSO →</Text>
+          </Pressable>
           {(info.urlRequired || p.platform === 'custom') && (
             <>
               <Text style={s.inputLabel}>ENDEREÇO DO SERVIDOR</Text>

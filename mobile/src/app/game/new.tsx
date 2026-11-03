@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
@@ -56,6 +56,7 @@ function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
 
 export default function NewGame() {
   const { offline } = useSession();
+  const params = useLocalSearchParams<{ live?: string }>();
   const [mode, setMode] = useState<GameMode>(DEFAULT_PREFS.mode);
   const [platform, setPlatform] = useState<LivePlatform>(DEFAULT_PREFS.livePlatform);
   const [target, setTarget] = useState<LiveTarget>({ platform: 'youtube', url: PLATFORMS.youtube.defaultUrl, key: '' });
@@ -77,8 +78,13 @@ export default function NewGame() {
       setOrientation(p.orientation);
       setDisplay(p.display);
       setPlatform(p.livePlatform);
+      // veio do passo a passo: já abre em "Gravar e transmitir" na plataforma escolhida
+      if (params.live && params.live in PLATFORMS) {
+        setMode('live');
+        pickPlatform(params.live as LivePlatform);
+      }
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void loadTarget(platform).then(setTarget);
@@ -125,7 +131,10 @@ export default function NewGame() {
       {mode === 'live' && (
         <Section title="Onde transmitir">
           <Choice compact options={PLATFORM_OPTIONS} value={platform} onChange={pickPlatform} />
-          <Text style={[styles.small, { marginVertical: 10 }]}>{info.help}</Text>
+          <Text style={[styles.small, { marginTop: 10 }]}>{info.help}</Text>
+          <Pressable onPress={() => router.push({ pathname: '/live-help', params: { platform } })} style={{ paddingVertical: 10, marginBottom: 4 }}>
+            <Text style={{ color: colors.accent, fontFamily: fonts.heading, fontSize: 16, letterSpacing: 0.8 }}>PASSO A PASSO DO {PLATFORMS[platform].name.toUpperCase()} →</Text>
+          </Pressable>
           {(info.urlRequired || platform === 'custom') && (
             <Field
               label="Endereço do servidor"
