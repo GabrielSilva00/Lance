@@ -66,6 +66,8 @@ internal class CaptureSession(
   private var bitrateAdapter: QueueAwareBitrateAdapter? = null
   private var maxLiveBitrate = 2_500_000
   private var stopped = false
+  /** prepareVideo/prepareAudio já rodaram: só então o preview pode ligar. */
+  private var prepared = false
   private var userStoppedLive = false
   private var thermalListener: Any? = null
   private var preview: SurfaceView? = null
@@ -98,10 +100,13 @@ internal class CaptureSession(
     main.post {
       try {
         options.directory.mkdirs()
+        // O RootEncoder exige preview parado antes do prepareVideo.
+        if (stream.isOnPreview) stream.stopPreview()
         val rotation = if (options.portrait) 90 else 0
         val ok = stream.prepareVideo(width, height, bitrateFor(height), fps = 30, iFrameInterval = 1, rotation = rotation) &&
           stream.prepareAudio(44100, true, 128_000)
         if (!ok) throw IllegalStateException("Este celular não aceitou a configuração de vídeo/áudio")
+        prepared = true
         stream.setRecordController(recorder)
         stream.getGlInterface().addFilter(overlayFilter)
         overlayFilter.setScale(100f, 100f)
@@ -121,7 +126,8 @@ internal class CaptureSession(
   fun attachPreview(view: SurfaceView) {
     main.post {
       preview = view
-      if (!stopped) attachPreviewNow(view)
+      // Antes do start() terminar, só guarda a tela; o start() liga o preview.
+      if (!stopped && prepared) attachPreviewNow(view)
     }
   }
 
@@ -135,7 +141,7 @@ internal class CaptureSession(
   }
 
   private fun attachPreviewNow(view: SurfaceView) {
-    if (stream.isOnPreview || !view.holder.surface.isValid) return
+    if (!prepared || stream.isOnPreview || !view.holder.surface.isValid) return
     stream.startPreview(view)
     stream.getGlInterface().setPreviewResolution(view.width, view.height)
   }
