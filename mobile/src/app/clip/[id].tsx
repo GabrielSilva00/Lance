@@ -6,6 +6,8 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
 import { api, type Clip } from '../../api/client';
+import { LanceCamera } from '../../native/LanceCamera';
+import { localStore } from '../../state/localStore';
 import { Button, Card, Field, Icon, Pill, Screen, Section, styles } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { colors } from '../../theme';
@@ -69,6 +71,27 @@ export default function ClipScreen() {
     }
   };
 
+  // Resumo do jogo: todos os cortes deste jogo em um vídeo só, montado no celular.
+  const summary = async () => {
+    setBusy(true);
+    try {
+      const all = (await localStore.clips())
+        .filter((c) => c.gameId === clip.gameId && c.videoUrl?.startsWith('file:'))
+        .sort((a, b) => a.tappedAtMs - b.tappedAtMs);
+      if (all.length < 2) throw new Error('Faça pelo menos 2 cortes neste jogo para montar o resumo.');
+      const dir = new Directory(Paths.document, 'resumos');
+      if (!dir.exists) dir.create({ intermediates: true });
+      const out = new File(dir, `resumo-${clip.gameId}.mp4`);
+      if (out.exists) out.delete();
+      const res = await LanceCamera.concatSegments(all.map((c) => c.videoUrl!), out.uri, 0);
+      await Sharing.shareAsync(res.uri, { mimeType: 'video/mp4', dialogTitle: `Resumo: ${all.length} lances` });
+    } catch (e) {
+      Alert.alert('Não deu para montar o resumo', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const save = async () => {
     const c = await api.updateClip(clip.id, { title });
     setClip(c);
@@ -104,7 +127,10 @@ export default function ClipScreen() {
       </View>
       <Button title={local ? 'Compartilhar (WhatsApp, Instagram…)' : 'Baixar e compartilhar'} icon={local ? 'share-social-outline' : 'download-outline'} onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
       {local ? (
-        <Button title="Salvar na galeria" icon="images-outline" variant="ghost" onPress={saveToGallery} loading={busy} />
+        <>
+          <Button title="Salvar na galeria" icon="images-outline" variant="ghost" onPress={saveToGallery} loading={busy} />
+          <Button title="Resumo do jogo (todos os lances)" icon="film-outline" variant="soft" onPress={summary} loading={busy} />
+        </>
       ) : (
         <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
       )}

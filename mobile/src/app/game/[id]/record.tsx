@@ -27,7 +27,7 @@ import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { offerUpgrade, startCheckout } from '../../../state/checkout';
 import { deleteRecording, saveFullRecording } from '../../../state/fullRecording';
 import { loadTarget, PLATFORMS, saveTarget, streamUrl, targetReady, type LivePlatform, type LiveTarget } from '../../../state/liveTargets';
-import { loadPrefs } from '../../../state/prefs';
+import { loadPrefs, savePrefs } from '../../../state/prefs';
 import { useSession } from '../../../state/session';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
 import { colors, fonts } from '../../../theme';
@@ -40,6 +40,10 @@ const TAGS: ReadonlyArray<{ tag: string; label: string }> = [
 ];
 
 const BAR = 'rgba(8,9,11,0.82)';
+/** Segurar o CORTAR salva um lance mais longo. */
+const LONG_SECONDS = 60;
+/** "Perdi o lance": de quanto tempo atrás. */
+const MISSED = [1, 2, 3, 5, 10];
 const LINE = 'rgba(255,255,255,0.14)';
 
 function formatElapsed(ms: number): string {
@@ -111,8 +115,11 @@ function Recorder({ game }: { game: Game }) {
   const [target, setTarget] = useState<LiveTarget | null>(null);
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [pass, setPass] = useState(game.pass);
+  const [volumeCut, setVolumeCut] = useState(true);
+  const [missedOpen, setMissedOpen] = useState(false);
   useEffect(() => {
     void loadPrefs().then(async (p) => {
+      setVolumeCut(p.volumeCut);
       setPlatform(p.livePlatform);
       setTarget(await loadTarget(p.livePlatform));
     });
@@ -158,12 +165,30 @@ function Recorder({ game }: { game: Game }) {
     saveTimer.current = setTimeout(() => void api.updateGame(game.id, { display: d }).catch(() => {}), 500);
   };
 
-  const cut = (tag?: string) => {
+  const cut = (tag?: string, o?: { seconds?: number; agoMs?: number; via?: string }) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     flash.setValue(1);
     Animated.timing(flash, { toValue: 0, duration: 420, useNativeDriver: true }).start();
-    toast.show(tag ? `${TAGS.find((t) => t.tag === tag)?.label ?? 'Lance'} salvo` : 'Lance salvo', 'info');
-    void r.tap(tag);
+    const name = tag ? (TAGS.find((t) => t.tag === tag)?.label ?? 'Lance') : 'Lance';
+    const extra = o?.agoMs ? ` (de ${Math.round(o.agoMs / 60_000)} min atrás)` : o?.seconds ? ` (${o.seconds}s)` : '';
+    toast.show(`${name} salvo${extra}${o?.via ? ` · ${o.via}` : ''}`, 'info');
+    void r.tap(tag, o);
+  };
+
+  // Botão de volume ou controle Bluetooth de selfie = CORTAR, com o celular longe da mão.
+  const cutRef = useRef(cut);
+  cutRef.current = cut;
+  useEffect(() => {
+    LanceCamera.setVolumeCut?.(volumeCut);
+    const sub = volumeCut ? LanceCamera.addListener('onRemoteCut', () => cutRef.current(undefined, { via: 'controle' })) : null;
+    return () => {
+      sub?.remove();
+      LanceCamera.setVolumeCut?.(false);
+    };
+  }, [volumeCut]);
+  const changeVolumeCut = (v: boolean) => {
+    setVolumeCut(v);
+    void savePrefs({ volumeCut: v });
   };
 
   const live = r.liveState === 'live';
@@ -294,6 +319,7 @@ function Recorder({ game }: { game: Game }) {
             </View>
           )}
           <View style={{ flex: 1 }} />
+          <SquareButton icon="play-back" label="Perdi o lance" onPress={() => setMissedOpen(true)} />
           <SquareButton icon="options-outline" label="Ajustes" onPress={() => setSettingsOpen(true)} />
           <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
         </View>
@@ -329,7 +355,7 @@ function Recorder({ game }: { game: Game }) {
             <RecentStrip items={r.recent} />
             <View style={[s.row, { alignItems: 'flex-end', gap: 12, justifyContent: panel ? 'flex-start' : 'center' }]}>
               {panel && <View style={{ flex: 1 }}>{panel}</View>}
-              <CutButton seconds={seconds} onPress={() => cut()} size={panel ? 120 : 148} />
+              <CutButton seconds={seconds} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} size={panel ? 120 : 148} />
             </View>
             {tags(false)}
             {liveButton}
@@ -341,7 +367,7 @@ function Recorder({ game }: { game: Game }) {
         <View pointerEvents="box-none" style={[s.rightColumn, { right: insets.right + 12, top: insets.top + 62, bottom: insets.bottom + 10 }]}>
           {tags(true)}
           <View style={{ alignItems: 'center', gap: 10 }}>
-            <CutButton seconds={seconds} onPress={() => cut()} size={146} />
+            <CutButton seconds={seconds} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} size={146} />
             {liveButton}
           </View>
         </View>
@@ -354,6 +380,8 @@ function Recorder({ game }: { game: Game }) {
         onDisplay={changeDisplay}
         saver={saver}
         onSaver={setSaver}
+        volumeCut={volumeCut}
+        onVolumeCut={changeVolumeCut}
         game={game}
         seconds={seconds}
         bufferedMs={r.bufferedMs}
@@ -361,6 +389,17 @@ function Recorder({ game }: { game: Game }) {
         onEditLive={() => {
           setSettingsOpen(false);
           setLiveSheet(true);
+        }}
+      />
+
+      <MissedSheet
+        open={missedOpen}
+        recordedMs={r.recordingSince ? now - r.recordingSince : 0}
+        seconds={seconds}
+        onClose={() => setMissedOpen(false)}
+        onPick={(agoMs) => {
+          setMissedOpen(false);
+          cut(undefined, { agoMs });
         }}
       />
 
@@ -418,15 +457,21 @@ function SquareButton(p: { icon: IconName; label: string; onPress: () => void; d
   );
 }
 
-function CutButton(p: { seconds: number; onPress: () => void; size: number }) {
+function CutButton(p: { seconds: number; onPress: () => void; onLongPress: () => void; size: number }) {
   const scale = useRef(new Animated.Value(1)).current;
   const press = (to: number) => Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 40, bounciness: 8 }).start();
   return (
-    <Pressable onPressIn={() => press(0.92)} onPressOut={() => press(1)} onPress={p.onPress} accessibilityRole="button" accessibilityLabel={`Salvar os últimos ${p.seconds} segundos`}>
+    <Pressable onPressIn={() => press(0.92)} onPressOut={() => press(1)} onPress={p.onPress}
+      onLongPress={p.onLongPress}
+      delayLongPress={450}
+      accessibilityRole="button"
+      accessibilityLabel={`Salvar os últimos ${p.seconds} segundos. Segure para ${LONG_SECONDS} segundos`}
+    >
       <Animated.View style={[s.cutRing, { width: p.size, height: p.size, borderRadius: p.size / 2, transform: [{ scale }] }]}>
         <View style={[s.cutInner, { borderRadius: p.size / 2 }]}>
           <Text style={[s.cutText, p.size < 130 && { fontSize: 24 }]}>CORTAR</Text>
           <Text style={s.cutSub}>{p.seconds}s</Text>
+          <Text style={s.cutHint}>SEGURE: {LONG_SECONDS}s</Text>
         </View>
       </Animated.View>
     </Pressable>
@@ -526,6 +571,8 @@ function SettingsSheet(p: {
   bufferedMs: number;
   platform: LivePlatform;
   onEditLive: () => void;
+  volumeCut: boolean;
+  onVolumeCut: (v: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -539,6 +586,12 @@ function SettingsSheet(p: {
           <ToggleRow title="Tempo de jogo" hint="Cronômetro e período" value={p.display.clock} onChange={(v) => p.onDisplay({ ...p.display, clock: v })} />
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>GRAVAÇÃO</Text>
           <ToggleRow title="Modo economia" hint="Menos resolução: esquenta menos" value={p.saver} onChange={p.onSaver} />
+          <ToggleRow
+            title="Botão de volume corta"
+            hint="Também funciona com controle Bluetooth de selfie: corte de longe, sem tocar na tela"
+            value={p.volumeCut}
+            onChange={p.onVolumeCut}
+          />
           <Text style={s.infoText}>
             {p.game.orientation === 'portrait' ? 'Em pé' : 'Deitado'} · cortes de {p.seconds}s · {formatElapsed(p.bufferedMs)} no celular
           </Text>
@@ -618,6 +671,31 @@ function LiveSheet(p: {
   );
 }
 
+/** Perdi o lance: corta um momento que já passou (a gravação inteira fica no celular). */
+function MissedSheet(p: { open: boolean; recordedMs: number; seconds: number; onClose: () => void; onPick: (agoMs: number) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={p.open} transparent animationType="slide" onRequestClose={p.onClose} supportedOrientations={['portrait', 'landscape']}>
+      <Pressable style={s.scrim} onPress={p.onClose} />
+      <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <Text style={s.sheetTitle}>PERDI O LANCE</Text>
+        <Text style={s.sheetHint}>Esqueceu de apertar? Diga há quanto tempo foi e o Lance corta {p.seconds}s daquele momento.</Text>
+        <View style={[s.row, { flexWrap: 'wrap', marginTop: 4 }]}>
+          {MISSED.map((min) => {
+            const ok = p.recordedMs >= min * 60_000;
+            return (
+              <Pressable key={min} disabled={!ok} onPress={() => p.onPick(min * 60_000)} style={({ pressed }) => [s.missed, !ok && { opacity: 0.3 }, pressed && s.pressed]}>
+                <Text style={s.missedNum}>{min}</Text>
+                <Text style={s.missedUnit}>MIN ATRÁS</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 type ToastMsg = { text: string; tone: 'ok' | 'info' | 'error' };
 
 function useToast() {
@@ -692,6 +770,7 @@ const s = StyleSheet.create({
   cutText: { color: '#fff', fontFamily: fonts.display, fontSize: 30, includeFontPadding: false },
   cutSub: { color: 'rgba(255,255,255,0.9)', fontFamily: fonts.heading, fontSize: 15, letterSpacing: 1 },
 
+  cutHint: { color: 'rgba(255,255,255,0.75)', fontFamily: fonts.label, fontSize: 10, letterSpacing: 1, marginTop: 1 },
   rightColumn: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12 },
   tagRow: { flexDirection: 'row', gap: 6 },
   tag: { backgroundColor: BAR, minWidth: 88, height: 42, borderRadius: 4, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: LINE },
@@ -722,6 +801,9 @@ const s = StyleSheet.create({
   platformText: { color: colors.muted, fontFamily: fonts.heading, fontSize: 17, letterSpacing: 0.6 },
   inputLabel: { color: colors.muted, fontFamily: fonts.label, fontSize: 13, letterSpacing: 1.2, marginTop: 12, marginBottom: 6 },
   input: { minHeight: 52, borderRadius: 4, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 16, paddingHorizontal: 12 },
+  missed: { width: 92, height: 78, borderRadius: 4, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginRight: 8, marginBottom: 8 },
+  missedNum: { color: colors.fg, fontFamily: fonts.display, fontSize: 32, includeFontPadding: false },
+  missedUnit: { color: colors.muted, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1 },
   sheetBtn: { marginTop: 12, backgroundColor: colors.accent, borderRadius: 4, minHeight: 54, alignItems: 'center', justifyContent: 'center' },
   sheetBtnText: { color: colors.accentInk, fontFamily: fonts.heading, fontSize: 20, letterSpacing: 1.4 },
 });

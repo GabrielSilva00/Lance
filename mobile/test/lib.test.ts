@@ -190,3 +190,15 @@ describe('título automático (modo sem servidor)', () => {
     expect(autoClipTitle({ home: 'A', away: 'B', score: { home: 0, away: 0 }, minute: 5, tag: 'defesa' })).toBe("Defesa • A 0 x 0 B • 5'");
   });
 });
+
+describe('perdi o lance', () => {
+  it('corta um momento passado da gravação inteira', () => {
+    const ring = new SegmentRing({ keepSeconds: Infinity, maxBytes: Infinity });
+    for (let i = 0; i < 60; i++) ring.add({ uri: `s${i}.mp4`, startMs: i * 4000, durationMs: 4000, bytes: 1 });
+    const now = 60 * 4000;
+    const c = ring.coverLast(30, now - 120_000)!;
+    expect(c.segments[0]!.startMs).toBeLessThanOrEqual(now - 150_000);
+    expect(c.segments[c.segments.length - 1]!.startMs + 4000).toBeGreaterThanOrEqual(now - 120_000);
+    expect(c.durationMs).toBe(30_000);
+  });
+});

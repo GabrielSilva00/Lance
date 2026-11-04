@@ -10,6 +10,8 @@ export interface RecorderPrefs {
   mode: GameMode;
   /** Para onde a live vai (modo "Gravar e transmitir"). */
   livePlatform: LivePlatform;
+  /** Botão de volume / controle Bluetooth corta. */
+  volumeCut: boolean;
 }
 
 const KEY = 'lance.prefs';
@@ -20,6 +22,7 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   sport: 'futsal',
   mode: 'record',
   livePlatform: 'youtube',
+  volumeCut: true,
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {
@@ -31,6 +34,8 @@ export async function loadPrefs(): Promise<RecorderPrefs> {
   }
 }
 
-export async function savePrefs(p: RecorderPrefs): Promise<void> {
-  await SecureStore.setItemAsync(KEY, JSON.stringify(p)).catch(() => {});
+/** Grava só o que mudou, mantendo o resto. */
+export async function savePrefs(p: Partial<RecorderPrefs>): Promise<void> {
+  const cur = await loadPrefs();
+  await SecureStore.setItemAsync(KEY, JSON.stringify({ ...cur, ...p })).catch(() => {});
 }

@@ -248,9 +248,14 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
 
   // ---------- o botão ----------
   const tap = useCallback(
-    async (tag?: string) => {
+    /**
+     * seconds: tamanho do corte (segurar o CORTAR = 60 s).
+     * agoMs: "perdi o lance" — o corte termina agoMs atrás, não agora.
+     */
+    async (tag?: string, o?: { seconds?: number; agoMs?: number }) => {
       if (!game) return;
-      const tapAtDeviceMs = Date.now();
+      const seconds = o?.seconds ?? opts.seconds;
+      const tapAtDeviceMs = Date.now() - (o?.agoMs ?? 0);
       const clientTapId = newTapId();
       setRecent((l) => [{ tapId: clientTapId, clip: null, state: 'salvando' as const }, ...l].slice(0, 10));
 
@@ -263,9 +268,9 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         // pedaço em gravação, que contém o lance que acabou de acontecer.
         const flushed = await LanceCamera.flushSegment().catch(() => null);
         if (flushed) ring.current.add(flushed);
-        const cover = ring.current.coverLast(opts.seconds, tapAtDeviceMs + 1000);
+        const cover = ring.current.coverLast(seconds, tapAtDeviceMs + 1000);
         if (!cover) {
-          patchRecent(clientTapId, { state: 'erro', error: 'ainda não há gravação suficiente' });
+          patchRecent(clientTapId, { state: 'erro', error: o?.agoMs ? 'a gravação ainda não chegava nesse momento' : 'ainda não há gravação suficiente' });
           return;
         }
         const release = ring.current.pin(cover.segments);
@@ -299,7 +304,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
             tag,
           }),
           tag,
-          seconds: opts.seconds,
+          seconds,
           tappedAtMs: tapAtDeviceMs,
         });
         patchRecent(clientTapId, { clip, state: 'pronto' });
@@ -311,7 +316,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         gameId: game.id,
         tapAtDeviceMs,
         clockOffsetMs: offset.current,
-        seconds: opts.seconds,
+        seconds,
         source: live ? 'live' : 'device',
         tag,
         localUri,

@@ -44,6 +44,8 @@ export interface LanceCameraEvents {
   onLiveState: (e: { state: LiveState; uplinkKbps: number | null; message?: string }) => void;
   onThermal: (e: { state: ThermalState }) => void;
   onError: (e: { message: string }) => void;
+  /** Botão de volume ou controle Bluetooth de selfie apertado. */
+  onRemoteCut: (e: { button: 'up' | 'down' }) => void;
 }
 
 export interface LanceCameraModule {
@@ -62,6 +64,8 @@ export interface LanceCameraModule {
   concatSegments(uris: string[], outputUri: string, trimStartMs: number): Promise<{ uri: string; bytes: number }>;
   deleteFiles(uris: string[]): Promise<void>;
   getThermalState(): ThermalState;
+  /** Liga/desliga o botão de volume (e controle Bluetooth) como CORTAR. */
+  setVolumeCut(enabled: boolean): void;
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]): { remove(): void };
 }
 
@@ -110,6 +114,7 @@ class SimulatedCamera implements LanceCameraModule {
   getThermalState(): ThermalState {
     return 'nominal';
   }
+  setVolumeCut() {}
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]) {
     const set = this.listeners.get(event) ?? new Set();
     set.add(cb as Listener);

@@ -17,10 +17,11 @@ import java.io.File
 class LanceCameraModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_NO_CONTEXT", "Sem contexto Android", null)
+  private var volumeCut: VolumeCutWatcher? = null
 
   override fun definition() = ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal", "onError")
+    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut")
 
     Constant("supportsLive") { true }
 
@@ -101,7 +102,18 @@ class LanceCameraModule : Module() {
 
     View(LanceCameraView::class) {}
 
+    // Botão de volume / controle Bluetooth = CORTAR (só enquanto a câmera está aberta).
+    Function("setVolumeCut") { enabled: Boolean ->
+      volumeCut?.stop()
+      volumeCut = null
+      if (enabled) {
+        volumeCut = VolumeCutWatcher(context) { button -> sendEvent("onRemoteCut", mapOf("button" to button)) }.also { it.start() }
+      }
+    }
+
     OnDestroy {
+      volumeCut?.stop()
+      volumeCut = null
       CameraRegistry.session?.stop()
       CameraRegistry.session = null
     }
