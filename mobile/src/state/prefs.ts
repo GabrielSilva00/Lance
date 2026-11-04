@@ -8,7 +8,7 @@ export interface RecorderPrefs {
   display: DisplaySettings;
   sport: string;
   mode: GameMode;
-  /** Para onde a live vai (modo "Gravar e transmitir"). */
+  /** Para onde a live vai (modo "Ao vivo"). */
   livePlatform: LivePlatform;
   /** Botão de volume / controle Bluetooth corta. */
   volumeCut: boolean;

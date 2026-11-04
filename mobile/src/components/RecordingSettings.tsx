@@ -13,13 +13,13 @@ import { useMusic } from './useMusic';
 export type ButtonPrefs = Pick<RecorderPrefs, 'showTags' | 'showMissed' | 'voiceCut' | 'volumeCut'>;
 
 /** Botões opcionais da tela de gravação. */
-export function ButtonsEditor(p: { value: ButtonPrefs; onChange: (b: Partial<ButtonPrefs>) => void }) {
+export function ButtonsEditor(p: { value: ButtonPrefs; onChange: (b: Partial<ButtonPrefs>) => void; card?: boolean }) {
   return (
     <View>
-      <ToggleRow title="Marcações" hint="Gol, Defesa, Falta, Jogada: o corte já sai com o nome" value={p.value.showTags} onChange={(v) => p.onChange({ showTags: v })} />
-      <ToggleRow title="Perdi o lance" hint="Corta um momento de 1 a 10 min atrás" value={p.value.showMissed} onChange={(v) => p.onChange({ showMissed: v })} />
-      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo. Android 13 ou mais novo" value={p.value.voiceCut} onChange={(v) => p.onChange({ voiceCut: v })} />
-      <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.value.volumeCut} onChange={(v) => p.onChange({ volumeCut: v })} />
+      <ToggleRow title="Marcações" hint="Gol, Defesa, Falta, Jogada: o corte já sai com o nome" value={p.value.showTags} card={p.card} onChange={(v) => p.onChange({ showTags: v })} />
+      <ToggleRow title="Perdi o lance" hint="Corta um momento de 1 a 10 min atrás" value={p.value.showMissed} card={p.card} onChange={(v) => p.onChange({ showMissed: v })} />
+      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo. Android 13 ou mais novo" value={p.value.voiceCut} card={p.card} onChange={(v) => p.onChange({ voiceCut: v })} />
+      <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.value.volumeCut} card={p.card} onChange={(v) => p.onChange({ volumeCut: v })} />
     </View>
   );
 }

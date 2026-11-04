@@ -442,7 +442,7 @@ function Recorder({ game }: { game: Game }) {
                   },
                 ])
               }
-              stacked={!landscape}
+              stacked
               onPeriodBack={() => {
                 if (r.score.period <= 1) return;
                 void Haptics.selectionAsync().catch(() => {});
@@ -512,6 +512,9 @@ function Recorder({ game }: { game: Game }) {
           <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
         </View>
 
+        {/* deitado: placar e tempo à esquerda, logo abaixo do topo */}
+        {landscape && bug && <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>{bug}</View>}
+
         <Toast msg={toast.msg} y={toast.y} />
 
         {warnings.length > 0 && (
@@ -559,7 +562,6 @@ function Recorder({ game }: { game: Game }) {
         {landscape ? (
           <View style={{ marginRight: cutSize + 24 + (buttons.showTags ? 100 : 0), gap: 8 }} pointerEvents="box-none">
             <RecentStrip items={r.recent} />
-            {bug}
           </View>
         ) : (
           <View style={{ gap: 12 }} pointerEvents="box-none">
@@ -1155,7 +1157,7 @@ function IntroOverlay(p: {
           {p.cameraError ? p.cameraError : p.ready ? 'Quem assiste vê esta tela. O vídeo do jogo começa quando você tocar em COMEÇAR.' : 'Abrindo a câmera…'}
         </Text>
         {section('intro', 'TELA DE ABERTURA', <PauseEditor pause={p.intro} onChange={p.onIntro} />)}
-        {section('buttons', 'BOTÕES NA TELA', <ButtonsEditor value={p.buttons} onChange={p.onButtons} />)}
+        {section('buttons', 'BOTÕES NA TELA', <ButtonsEditor card value={p.buttons} onChange={p.onButtons} />)}
         {section('pause', 'TELA DE PAUSA', <PauseEditor pause={p.pause} onChange={p.onPause} />)}
         {section('logos', 'ESCUDOS', [logoBtn('home', p.homeName), logoBtn('away', p.awayName)])}
       </ScrollView>
@@ -1622,7 +1624,7 @@ const s = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 1,
   },
-  paused: { backgroundColor: 'rgba(5,6,8,0.96)', paddingHorizontal: 20 },
+  paused: { backgroundColor: colors.bg, paddingHorizontal: 20 },
   pausedPreview: { aspectRatio: 16 / 9, alignSelf: 'center', borderRadius: 6, overflow: 'hidden', backgroundColor: '#0D0E10', justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 14, borderWidth: 1, borderColor: LINE },
   pausedStripe: { position: 'absolute', right: 40, top: -60, width: 46, height: 400, backgroundColor: colors.accent, transform: [{ rotate: '24deg' }] },
   pausedShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%', backgroundColor: 'rgba(0,0,0,0.45)' },

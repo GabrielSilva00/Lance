@@ -46,11 +46,11 @@ export default function RecordingSettingsScreen() {
 
   return (
     <Screen scroll>
-      <Text style={styles.muted}>Configurações fixas: valem para todos os jogos. Times e escudos você escolhe na hora de gravar.</Text>
+      <Text style={styles.muted}>Toque nos cartões para escolher o que aparece. Destacado = ligado. Vale para todos os jogos; times e escudos você escolhe na hora de gravar.</Text>
 
       <Section title="No visor e no vídeo" hint="O que aparece por cima da imagem, na gravação, na live e nos cortes.">
-        <ToggleRow title="Placar" hint="Times, escudos e gols" value={display.scoreboard} onChange={(v) => changeDisplay({ ...display, scoreboard: v })} />
-        <ToggleRow title="Tempo de jogo" hint="Cronômetro e período" value={display.clock} onChange={(v) => changeDisplay({ ...display, clock: v })} />
+        <ToggleRow card title="Placar" hint="Times, escudos e gols" value={display.scoreboard} onChange={(v) => changeDisplay({ ...display, scoreboard: v })} />
+        <ToggleRow card title="Tempo de jogo" hint="Cronômetro e período" value={display.clock} onChange={(v) => changeDisplay({ ...display, clock: v })} />
         <Text style={[styles.label, { marginTop: 14 }]}>Formato do vídeo</Text>
         <Choice
           options={FORMATS}
@@ -63,11 +63,12 @@ export default function RecordingSettingsScreen() {
       </Section>
 
       <Section title="Botões na tela de gravação" hint="CORTAR, placar, pausar e encerrar ficam sempre.">
-        <ButtonsEditor value={buttons} onChange={changeButtons} />
+        <ButtonsEditor card value={buttons} onChange={changeButtons} />
       </Section>
 
       <Section title="Tela de espera" hint='Ao abrir a câmera, quem assiste a live vê esta tela até você tocar em COMEÇAR O JOGO.'>
         <ToggleRow
+          card
           title='Mostrar "Já vamos começar"'
           hint="O vídeo do jogo só começa a gravar no COMEÇAR"
           value={showIntro}

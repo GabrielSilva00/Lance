@@ -47,7 +47,7 @@ export const LIVE_GUIDES: Record<LivePlatform, LiveGuide> = {
       },
       {
         title: 'Cole no Lance',
-        text: 'Novo jogo → Gravar e transmitir → YouTube → cole a chave. O endereço do servidor já vem preenchido. A chave fica salva só neste celular.',
+        text: 'Novo jogo → Ao vivo → YouTube → cole a chave. O endereço do servidor já vem preenchido. A chave fica salva só neste celular.',
       },
       {
         title: 'Entre ao vivo',
@@ -76,7 +76,7 @@ export const LIVE_GUIDES: Record<LivePlatform, LiveGuide> = {
       },
       {
         title: 'No Lance, inicie a câmera em pé',
-        text: 'Novo jogo → Gravar e transmitir → Instagram (o formato muda para em pé). Vá para a câmera e toque em INICIAR LIVE.',
+        text: 'Novo jogo → Ao vivo → Instagram (o formato muda para em pé). Vá para a câmera e toque em INICIAR LIVE.',
       },
       {
         title: 'Cole a URL e a chave',
@@ -109,7 +109,7 @@ export const LIVE_GUIDES: Record<LivePlatform, LiveGuide> = {
       },
       {
         title: 'Cole no Lance e entre ao vivo',
-        text: 'Novo jogo → Gravar e transmitir → Facebook → cole a chave. Na câmera, INICIAR LIVE. Se o Facebook pedir, clique em "Transmitir ao vivo" no Live Producer.',
+        text: 'Novo jogo → Ao vivo → Facebook → cole a chave. Na câmera, INICIAR LIVE. Se o Facebook pedir, clique em "Transmitir ao vivo" no Live Producer.',
       },
     ],
     tips: ['A chave de uma Página não funciona em outra.'],
@@ -120,7 +120,7 @@ export const LIVE_GUIDES: Record<LivePlatform, LiveGuide> = {
     needs: ['Endereço do servidor (rtmp:// ou rtmps://) e chave do serviço'],
     steps: [
       { title: 'Pegue o endereço e a chave', text: 'No painel do serviço, procure "RTMP", "servidor de ingestão" ou "chave de transmissão".' },
-      { title: 'Cole no Lance', text: 'Novo jogo → Gravar e transmitir → Outro (RTMP) → cole o endereço e a chave.' },
+      { title: 'Cole no Lance', text: 'Novo jogo → Ao vivo → Outro (RTMP) → cole o endereço e a chave.' },
     ],
     tips: ['Com o Restream dá para mandar a mesma live para YouTube e Instagram ao mesmo tempo.'],
   },

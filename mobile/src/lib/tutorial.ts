@@ -120,7 +120,7 @@ export const TUTORIAL: TutorialStep[] = [
     id: 'live',
     name: 'Live no YouTube e Instagram',
     title: 'Transmita ao vivo.',
-    text: 'Em Novo jogo, escolha "Gravar e transmitir". Na câmera, toque em INICIAR LIVE. Se a internet cair, a live volta sozinha e a gravação e os cortes continuam.',
+    text: 'Em Novo jogo, escolha "Ao vivo". Na câmera, toque em INICIAR LIVE. Se a internet cair, a live volta sozinha e a gravação e os cortes continuam.',
     tips: ['O passo a passo de cada plataforma está na tela inicial.'],
     visual: 'live',
   },

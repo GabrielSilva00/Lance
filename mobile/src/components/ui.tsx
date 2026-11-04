@@ -105,7 +105,8 @@ export function Section(props: { title: string; hint?: string; children: ReactNo
 }
 
 /** Linha com chave liga/desliga. */
-export function ToggleRow(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+export function ToggleRow(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void; card?: boolean }) {
+  if (props.card) return <SelectCard {...props} />;
   return (
     <Pressable
       style={styles.toggleRow}
@@ -119,6 +120,28 @@ export function ToggleRow(props: { icon?: IconName; title: string; hint?: string
         {props.hint && <Text style={styles.small}>{props.hint}</Text>}
       </View>
       <Toggle value={props.value} />
+    </Pressable>
+  );
+}
+
+/**
+ * Opção como cartão: o cartão inteiro é o botão. Selecionado = destacado
+ * (borda e fundo amarelos, com ✓), ou seja, aparece na tela.
+ */
+export function SelectCard(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  const on = props.value;
+  return (
+    <Pressable
+      onPress={() => props.onChange(!on)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      style={({ pressed }) => [styles.selCard, on && styles.selCardOn, pressed && { opacity: 0.8 }]}
+    >
+      <View style={[styles.selCheck, on && styles.selCheckOn]}>{on && <Icon name="checkmark" size={16} color={colors.accentInk} />}</View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.selTitle, on && { color: colors.fg }]}>{props.title}</Text>
+        {props.hint && <Text style={styles.small}>{props.hint}</Text>}
+      </View>
     </Pressable>
   );
 }
@@ -143,7 +166,7 @@ export function Choice<T extends string>(props: {
   compact?: boolean;
 }) {
   return (
-    <View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
+    <View style={[styles.row, { flexWrap: 'wrap', gap: 6, alignItems: props.compact ? 'center' : 'stretch' }]}>
       {props.options.map((o) => {
         const on = o.value === props.value;
         return (
@@ -242,6 +265,11 @@ export const styles = StyleSheet.create({
   btn: { minHeight: touch.min, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg, marginVertical: 5 },
   btnText: { fontFamily: fonts.heading, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, marginVertical: 6 },
+  selCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.surface },
+  selCardOn: { borderColor: colors.accent, borderWidth: 2, backgroundColor: 'rgba(245,192,0,0.14)' },
+  selCheck: { width: 26, height: 26, borderRadius: 4, borderWidth: 2, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' },
+  selCheckOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  selTitle: { fontFamily: fonts.heading, fontSize: 18, letterSpacing: 0.4, color: colors.muted, textTransform: 'uppercase' },
   toggle: { width: 100, height: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   toggleOn: { backgroundColor: colors.accent },
   toggleOff: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line },

@@ -49,7 +49,7 @@ const light = {
   fg: '#121316',
   muted: '#5B5F67',
   faint: '#8F939B',
-  accent: '#E2BC00',
+  accent: '#F5C000', // amarelo vivo, um tom mais quente para ler no claro
 };
 
 const base = themeMode === 'light' ? light : dark;

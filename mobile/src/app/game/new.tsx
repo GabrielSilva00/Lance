@@ -11,8 +11,8 @@ import { useSession } from '../../state/session';
 import { colors, fonts } from '../../theme';
 
 const MODES = [
-  { value: 'record', label: 'Só gravar', icon: 'videocam-outline', hint: 'Vídeo no celular + cortes' },
-  { value: 'live', label: 'Gravar e transmitir', icon: 'radio-outline', hint: 'YouTube, Instagram, Facebook' },
+  { value: 'record', label: 'Só gravar', icon: 'videocam-outline', hint: 'Vídeo e cortes no celular' },
+  { value: 'live', label: 'Ao vivo', icon: 'radio-outline', hint: 'Grava e transmite' },
 ] as const;
 
 const SPORTS = [
@@ -79,7 +79,7 @@ export default function NewGame() {
       setOrientation(p.orientation);
       setDisplay(p.display);
       setPlatform(p.livePlatform);
-      // veio do passo a passo: já abre em "Gravar e transmitir" na plataforma escolhida
+      // veio do passo a passo: já abre em "Ao vivo" na plataforma escolhida
       if (params.live && params.live in PLATFORMS) {
         setMode('live');
         pickPlatform(params.live as LivePlatform);
