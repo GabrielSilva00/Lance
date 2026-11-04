@@ -66,6 +66,7 @@ const patchGameBody = z.object({
   display: displayBody.optional(),
   orientation: orientationBody.optional(),
   mode: modeBody.optional(),
+  hidden: z.boolean().optional(),
 });
 
 const scoreboardBody = z.object({
@@ -230,8 +231,9 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/v1/me/games', async (req) => {
     const { channel } = await requireOwnChannel(ctx, req);
-    const games = await store.listGamesByChannel(channel.id, { limit: 50 });
-    return { games: games.map((g) => gameView(ctx, g, { owner: true })) };
+    const games = await store.listGamesByChannel(channel.id, { limit: 80 });
+    // jogos que quem grava tirou da lista não aparecem (os cortes continuam no canal)
+    return { games: games.filter((g) => !g.hidden).slice(0, 50).map((g) => gameView(ctx, g, { owner: true })) };
   });
 
   app.post('/v1/games', async (req, reply) => {

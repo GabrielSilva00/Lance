@@ -62,9 +62,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O Lance usa fotos para o escudo dos times e para achar os lances de um jogador.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "photosPermission": "O Lance usa fotos para o escudo dos times, a tela de pausa e para achar os lances de um jogador."
         }
       ]
     ],

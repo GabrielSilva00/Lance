@@ -72,8 +72,29 @@ export default function Home() {
     }
   };
 
+  // Tira jogos encerrados da lista (os cortes continuam em "Cortes").
+  const hideGames = (ids: string[]) => {
+    const n = ids.length;
+    Alert.alert(n === 1 ? 'Tirar este jogo da lista?' : `Tirar ${n} jogos encerrados da lista?`, 'Os cortes continuam salvos em Cortes.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Tirar da lista',
+        style: 'destructive',
+        onPress: async () => {
+          setGames((gs) => gs.filter((g) => !ids.includes(g.id)));
+          const failed = (await Promise.all(ids.map((id) => api.updateGame(id, { hidden: true }).then(() => false, () => true)))).some(Boolean);
+          if (failed) {
+            Alert.alert('Não deu para tirar todos', 'Confira a conexão e tente de novo.');
+            api.myGames().then((r) => setGames(r.games)).catch(() => {});
+          }
+        },
+      },
+    ]);
+  };
+
   return (
     <HomeView
+      onHide={hideGames}
       name={user.displayName}
       offline={offline}
       games={games}
@@ -96,6 +117,7 @@ export function HomeView(p: {
   prefs: RecorderPrefs;
   busy: boolean;
   onRecord: () => void;
+  onHide?: (ids: string[]) => void;
 }) {
   const insets = useSafeAreaInsets();
   const first = p.name.trim().split(/\s+/)[0] ?? '';
@@ -112,9 +134,14 @@ export function HomeView(p: {
       {/* topo */}
       <View style={[s.pad, s.row, { justifyContent: 'space-between' }]}>
         <Wordmark size={28} />
-        <Pressable onPress={() => router.push('/channel')} accessibilityLabel="Meu canal" hitSlop={8}>
-          <Avatar name={p.name} size={38} />
-        </Pressable>
+        <View style={s.row}>
+          <Pressable onPress={() => router.push('/settings')} accessibilityLabel="Ajustes da gravação" hitSlop={8} style={s.gear}>
+            <Icon name="options-outline" size={20} color={colors.fg} />
+          </Pressable>
+          <Pressable onPress={() => router.push('/channel')} accessibilityLabel="Meu canal" hitSlop={8}>
+            <Avatar name={p.name} size={38} />
+          </Pressable>
+        </View>
       </View>
       <Text style={[s.pad, s.hello]}>
         {greeting()}, {first}.
@@ -209,18 +236,23 @@ export function HomeView(p: {
       )}
 
       {/* jogos */}
-      <SectionHead title="Jogos" />
+      <SectionHead
+        title="Jogos"
+        action={p.onHide && p.games.some((g) => g.status === 'ended') ? 'LIMPAR ENCERRADOS' : undefined}
+        onAction={() => p.onHide?.(p.games.filter((g) => g.status === 'ended').map((g) => g.id))}
+      />
       <View style={s.pad}>
         {p.games.length === 0 ? (
           <Text style={s.emptyText}>Nenhum jogo ainda.</Text>
         ) : (
-          p.games.slice(0, 8).map((g) => <GameRow key={g.id} game={g} />)
+          p.games.slice(0, 12).map((g) => <GameRow key={g.id} game={g} onHide={p.onHide && g.status === 'ended' ? () => p.onHide!([g.id]) : undefined} />)
         )}
       </View>
 
       {/* ajuda */}
       <SectionHead title="Aprenda" />
       <View style={[s.pad, { gap: 8 }]}>
+        <Guide icon="options-outline" title="Ajustes da gravação" sub="Botões na tela, pausa, escudos" onPress={() => router.push('/settings')} />
         <Guide icon="school-outline" title="Como usar cada botão" sub="CORTAR, voz, controle, placar" onPress={() => router.push('/help')} />
         <Guide icon="logo-youtube" title="Live no YouTube e Instagram" sub="Passo a passo com links" onPress={() => router.push('/live-help')} />
         {!p.offline && <Guide icon="sparkles-outline" title="Achar meus lances com IA" sub="Mande a foto do jogador" onPress={() => router.push('/find-player')} />}
@@ -268,12 +300,16 @@ function SectionHead(p: { title: string; action?: string; onAction?: () => void 
   );
 }
 
-function GameRow({ game }: { game: Game & { createdAt?: number } }) {
+function GameRow({ game, onHide }: { game: Game & { createdAt?: number }; onHide?: () => void }) {
   const d = new Date(game.createdAt ?? Date.now());
   const live = game.status === 'live';
   const status = live ? (game.mode === 'live' ? 'AO VIVO' : 'GRAVANDO') : game.status === 'ended' ? 'ENCERRADO' : 'NOVO';
   return (
-    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} style={({ pressed }) => [s.game, pressed && { opacity: 0.6 }]}>
+    <Pressable
+      onPress={() => router.push(`/game/${game.id}/record`)}
+      onLongPress={onHide}
+      style={({ pressed }) => [s.game, pressed && { opacity: 0.6 }]}
+    >
       <View style={s.date}>
         <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
         <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
@@ -295,6 +331,11 @@ function GameRow({ game }: { game: Game & { createdAt?: number } }) {
         </Text>
       ) : (
         <Icon name="chevron-forward" size={18} color={colors.faint} />
+      )}
+      {onHide && (
+        <Pressable onPress={onHide} hitSlop={10} style={s.hide} accessibilityLabel="Tirar da lista">
+          <Icon name="close" size={16} color={colors.muted} />
+        </Pressable>
       )}
     </Pressable>
   );
@@ -367,6 +408,8 @@ const s = StyleSheet.create({
   dateMonth: { color: colors.muted, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1 },
   gameTitle: { color: colors.fg, fontFamily: fonts.bodyBold, fontSize: 15 },
   gameMeta: { color: colors.muted, fontFamily: fonts.label, fontSize: 12, letterSpacing: 1.1, marginTop: 2 },
+  gear: { width: 38, height: 38, borderRadius: 4, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  hide: { width: 30, height: 30, borderRadius: 4, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   score: { color: colors.fg, fontFamily: fonts.display, fontSize: 24, includeFontPadding: false },
 
   guide: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderRadius: 8, padding: 14 },

@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, formatBRL, type DisplaySettings, type Game, type MyPlan } from '../../../api/client';
 import { Icon, ToggleRow, type IconName } from '../../../components/ui';
@@ -14,7 +14,8 @@ import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { offerUpgrade, startCheckout } from '../../../state/checkout';
 import { deleteRecording, saveFullRecording } from '../../../state/fullRecording';
 import { loadTarget, PLATFORMS, saveTarget, streamUrl, targetReady, type LivePlatform, type LiveTarget } from '../../../state/liveTargets';
-import { DEFAULT_PAUSE, loadPause, pickPauseAudio, pickPauseImage, savePause, type PauseSettings } from '../../../state/pause';
+import { PauseEditor } from '../../../components/RecordingSettings';
+import { DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../../../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs, type RecorderPrefs } from '../../../state/prefs';
 import { useSession } from '../../../state/session';
 import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
@@ -457,6 +458,7 @@ function Recorder({ game }: { game: Game }) {
           <Pressable
             onPress={() =>
               Alert.alert('Avisos', warnings.join('\n\n'), [
+                ...(r.cameraError ? [{ text: 'Abrir configurações', onPress: () => void Linking.openSettings() }] : []),
                 ...(r.rec?.suggestSaver && !saver
                   ? [
                       {
@@ -1034,38 +1036,6 @@ function PausedOverlay(p: {
 /** O que aparece e toca na pausa. */
 function PauseSheet(p: { open: boolean; pause: PauseSettings; onChange: (p: PauseSettings) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const [title, setTitle] = useState(p.pause.title);
-  const [subtitle, setSubtitle] = useState(p.pause.subtitle);
-  useEffect(() => {
-    if (p.open) {
-      setTitle(p.pause.title);
-      setSubtitle(p.pause.subtitle);
-    }
-  }, [p.open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (patch: Partial<PauseSettings>) => p.onChange({ ...p.pause, title, subtitle, ...patch });
-  const pickImage = async () => {
-    const uri = await pickPauseImage().catch((e: Error) => {
-      Alert.alert('Não deu para abrir a galeria', e.message);
-      return null;
-    });
-    if (uri) set({ imageUri: uri });
-  };
-  const pickAudio = async () => {
-    const a = await pickPauseAudio().catch((e: Error) => {
-      Alert.alert('Não deu para abrir os arquivos', e.message);
-      return null;
-    });
-    if (a) set({ audio: 'file', audioUri: a.uri, audioName: a.name });
-  };
-  const audioOpt = (value: PauseSettings['audio'], label: string) => (
-    <Pressable
-      key={value}
-      onPress={() => (value === 'file' && !p.pause.audioUri ? void pickAudio() : set({ audio: value }))}
-      style={[s.platform, p.pause.audio === value && { borderColor: colors.accent, backgroundColor: colors.surface2 }]}
-    >
-      <Text style={[s.platformText, p.pause.audio === value && { color: colors.fg }]}>{label}</Text>
-    </Pressable>
-  );
   return (
     <Modal visible={p.open} transparent animationType="slide" onRequestClose={p.onClose} supportedOrientations={['portrait', 'landscape']}>
       <Pressable style={s.scrim} onPress={p.onClose} />
@@ -1073,53 +1043,9 @@ function PauseSheet(p: { open: boolean; pause: PauseSettings; onChange: (p: Paus
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text style={s.sheetTitle}>TELA DE PAUSA</Text>
           <Text style={s.sheetHint}>Aparece na live enquanto estiver pausado. Fica salva para os próximos jogos.</Text>
-          <Pressable onPress={pickImage} style={s.liveRow}>
-            <View style={[s.row, { flex: 1 }]}>
-              {p.pause.imageUri ? <Image source={{ uri: p.pause.imageUri }} style={s.pauseThumb} /> : <Icon name="image-outline" size={22} color={colors.muted} />}
-              <Text style={s.liveRowText}>{p.pause.imageUri ? 'Imagem escolhida' : 'Fundo do Lance'}</Text>
-            </View>
-            <Text style={[s.liveRowText, { color: colors.accent }]}>{p.pause.imageUri ? 'TROCAR' : 'ESCOLHER'}</Text>
-          </Pressable>
-          {p.pause.imageUri && (
-            <Pressable onPress={() => set({ imageUri: null })} style={{ paddingVertical: 8 }}>
-              <Text style={[s.platformText, { fontSize: 14 }]}>USAR O FUNDO DO LANCE</Text>
-            </Pressable>
-          )}
-          <Text style={s.inputLabel}>TÍTULO</Text>
-          <TextInput value={title} onChangeText={setTitle} onBlur={() => set({})} maxLength={30} placeholder="Intervalo" placeholderTextColor={colors.faint} style={s.input} />
-          <Text style={s.inputLabel}>TEXTO MENOR</Text>
-          <TextInput
-            value={subtitle}
-            onChangeText={setSubtitle}
-            onBlur={() => set({})}
-            maxLength={60}
-            placeholder="vazio = placar do jogo"
-            placeholderTextColor={colors.faint}
-            style={s.input}
-          />
-          <Text style={[s.inputLabel, { marginTop: 18 }]}>SOM DURANTE A PAUSA</Text>
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            {audioOpt('silence', 'Silêncio')}
-            {audioOpt('mic', 'Som ambiente')}
-            {audioOpt('file', 'Música do celular')}
-          </View>
-          {p.pause.audio === 'file' && (
-            <Pressable onPress={pickAudio} style={s.liveRow}>
-              <Text style={s.liveRowText} numberOfLines={1}>
-                ♪ {p.pause.audioName ?? 'Escolher música'}
-              </Text>
-              <Text style={[s.liveRowText, { color: colors.accent }]}>TROCAR</Text>
-            </Pressable>
-          )}
-          <Text style={s.infoText}>Música com direitos autorais pode derrubar a live no YouTube e no Instagram. Prefira músicas livres ou suas.</Text>
+          <PauseEditor pause={p.pause} onChange={p.onChange} />
         </ScrollView>
-        <Pressable
-          style={({ pressed }) => [s.sheetBtn, pressed && s.pressed]}
-          onPress={() => {
-            set({});
-            p.onClose();
-          }}
-        >
+        <Pressable style={({ pressed }) => [s.sheetBtn, pressed && s.pressed]} onPress={p.onClose}>
           <Text style={s.sheetBtnText}>PRONTO</Text>
         </Pressable>
       </View>

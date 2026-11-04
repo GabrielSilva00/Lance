@@ -40,6 +40,7 @@ const GAME_COLS = {
   orientation: 'orientation',
   mode: 'mode',
   pass: 'pass',
+  hidden: 'hidden',
 } as const;
 const GAME_JSON = new Set(['home_team', 'away_team', 'scoreboard', 'display']);
 
@@ -119,6 +120,7 @@ function toGame(r: Row): Game {
     orientation: (r.orientation as Game['orientation']) ?? DEFAULT_ORIENTATION,
     mode: (r.mode as Game['mode']) ?? DEFAULT_MODE,
     pass: Boolean(r.pass),
+    hidden: Boolean(r.hidden ?? false),
     createdAt: num(r.created_at),
   };
 }

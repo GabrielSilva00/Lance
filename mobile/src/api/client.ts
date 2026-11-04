@@ -134,6 +134,8 @@ export interface Game {
   scoreboard: Scoreboard;
   /** Jogo avulso pago: tudo do Pro neste jogo. */
   pass: boolean;
+  /** Tirado da lista de quem grava (os cortes continuam). */
+  hidden?: boolean;
   display: DisplaySettings;
   orientation: Orientation;
   mode: GameMode;
@@ -246,7 +248,7 @@ const remoteApi = {
     orientation?: Orientation;
     mode?: GameMode;
   }) => req<Game>('POST', '/v1/games', g),
-  updateGame: (id: string, patch: { title?: string; display?: DisplaySettings; orientation?: Orientation; mode?: GameMode }) =>
+  updateGame: (id: string, patch: { title?: string; display?: DisplaySettings; orientation?: Orientation; mode?: GameMode; hidden?: boolean }) =>
     req<Game>('PATCH', `/v1/games/${id}`, patch),
   game: (id: string) => req<Game>('GET', `/v1/games/${id}`),
   startGame: (id: string) => req<Game>('POST', `/v1/games/${id}/start`),
@@ -289,7 +291,7 @@ export function offlineProfile(): { user: User; channel: Channel } {
 
 const localApi: Partial<Record<keyof typeof remoteApi, (...args: never[]) => Promise<unknown>>> = {
   serverTime: async () => Date.now(),
-  myGames: async () => ({ games: await localStore.games() }),
+  myGames: async () => ({ games: (await localStore.games()).filter((g) => !g.hidden) }),
   createGame: async (g: Parameters<typeof remoteApi.createGame>[0]) => localStore.createGame(g),
   game: async (id: string) => {
     const g = await localStore.game(id);

@@ -64,6 +64,8 @@ export interface Game {
   mode: GameMode;
   /** Jogo avulso pago: tudo do Pro neste jogo. */
   pass: boolean;
+  /** Tirado da lista de quem grava (os cortes continuam). */
+  hidden?: boolean;
   createdAt: number;
 }
 

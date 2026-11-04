@@ -107,3 +107,21 @@ describe('venda de cortes (Pro)', () => {
     expect((await app.inject({ method: 'GET', url: `/v1/clips/${clipId}/download` })).statusCode).toBe(302);
   });
 });
+
+describe('tirar jogos encerrados da lista', () => {
+  it('o jogo some de /v1/me/games mas os cortes continuam', async () => {
+    const tmp2 = await mkdtemp(path.join(os.tmpdir(), 'lance-hide-'));
+    const cfg = loadConfig({ PUBLIC_BASE_URL: 'http://lance.test', LOCAL_STORAGE_DIR: tmp2, AUTH_SECRET: 't', DEV_OTP: 'true' });
+    const app2 = buildApp({ cfg, store: new MemoryStore(), storage: new LocalStorage(tmp2, cfg.publicBaseUrl, 't'), queue: new MemoryQueue(), paymentProvider: new FakeProvider() });
+    const r1 = (await app2.inject({ method: 'POST', url: '/v1/auth/otp/request', payload: { destination: 'h@exemplo.com' } })).json();
+    const r2 = (await app2.inject({ method: 'POST', url: '/v1/auth/otp/verify', payload: { destination: 'h@exemplo.com', code: r1.devCode } })).json();
+    const a = { authorization: `Bearer ${r2.token}` };
+    const g = (await app2.inject({ method: 'POST', url: '/v1/games', headers: a, payload: { homeTeam: { name: 'A' }, awayTeam: { name: 'B' } } })).json();
+    await app2.inject({ method: 'POST', url: `/v1/games/${g.id}/finish`, headers: a });
+    expect((await app2.inject({ method: 'PATCH', url: `/v1/games/${g.id}`, headers: a, payload: { hidden: true } })).statusCode).toBe(200);
+    const list = (await app2.inject({ method: 'GET', url: '/v1/me/games', headers: a })).json();
+    expect(list.games.map((x: { id: string }) => x.id)).not.toContain(g.id);
+    await app2.close();
+    await rm(tmp2, { recursive: true, force: true });
+  });
+});

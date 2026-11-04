@@ -49,6 +49,7 @@ export default function RootLayout() {
           <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="help" options={{ title: 'COMO USAR' }} />
           <Stack.Screen name="find-player" options={{ title: 'ACHAR JOGADOR' }} />
+          <Stack.Screen name="settings" options={{ title: 'AJUSTES DA GRAVAÇÃO' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

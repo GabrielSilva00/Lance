@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
 import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
-import { Button, Choice, Field, Screen, Section, styles, ToggleRow } from '../../components/ui';
+import { Button, Choice, Field, Icon, Screen, Section, styles, ToggleRow } from '../../components/ui';
 import { offerUpgrade } from '../../state/checkout';
 import { loadTarget, PLATFORMS, saveTarget, targetReady, type LivePlatform, type LiveTarget } from '../../state/liveTargets';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
 import { useSession } from '../../state/session';
+import { logoFor, pickLogo, removeLogo } from '../../state/teamLogos';
 import { colors, fonts } from '../../theme';
 
 const MODES = [
@@ -51,6 +52,41 @@ function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
         />
       ))}
     </View>
+  );
+}
+
+/** Escudo do time (lembrado pelo nome): aparece no placar da tela e do vídeo. */
+function TeamLogo(p: { name: string }) {
+  const name = p.name.trim();
+  const [uri, setUri] = useState<string | null>(null);
+  useEffect(() => setUri(name ? logoFor(name) : null), [name]);
+  const pick = async () => {
+    if (!name) {
+      Alert.alert('Nome do time', 'Escreva o nome do time antes de escolher o escudo.');
+      return;
+    }
+    if (uri) {
+      Alert.alert(`Escudo: ${name}`, undefined, [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Remover', style: 'destructive', onPress: () => (removeLogo(name), setUri(null)) },
+        { text: 'Trocar', onPress: () => void pickLogo(name).then((u) => u && setUri(u)) },
+      ]);
+      return;
+    }
+    const u = await pickLogo(name).catch((e: Error) => {
+      Alert.alert('Não deu para abrir a galeria', e.message);
+      return null;
+    });
+    if (u) setUri(u);
+  };
+  return (
+    <Pressable
+      onPress={pick}
+      accessibilityLabel={`Escudo de ${name || 'time'}`}
+      style={{ width: 52, height: 52, borderRadius: 6, borderWidth: 1, borderColor: uri ? colors.accent : colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginTop: 24 }}
+    >
+      {uri ? <Image source={{ uri }} style={{ width: 52, height: 52 }} /> : <Icon name="shield-outline" size={22} color={colors.muted} />}
+    </Pressable>
   );
 }
 
@@ -163,9 +199,19 @@ export default function NewGame() {
       )}
 
       <Section title="Times">
-        <Field label="Casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
+        <View style={[styles.row, { alignItems: 'flex-start' }]}>
+          <View style={{ flex: 1 }}>
+            <Field label="Casa" value={home} onChangeText={setHome} placeholder="Casa" maxLength={40} />
+          </View>
+          <TeamLogo name={home || 'Casa'} />
+        </View>
         <ColorPicker value={homeColor} onChange={setHomeColor} />
-        <Field label="Visitante" value={away} onChangeText={setAway} placeholder="Visitante" maxLength={40} />
+        <View style={[styles.row, { alignItems: 'flex-start' }]}>
+          <View style={{ flex: 1 }}>
+            <Field label="Visitante" value={away} onChangeText={setAway} placeholder="Visitante" maxLength={40} />
+          </View>
+          <TeamLogo name={away || 'Visitante'} />
+        </View>
         <ColorPicker value={awayColor} onChange={setAwayColor} />
       </Section>
 
@@ -193,6 +239,11 @@ export default function NewGame() {
           <Text style={[styles.small, { marginTop: 8 }]}>Jogo com crianças: só com autorização dos responsáveis.</Text>
         </Section>
       )}
+
+      <Pressable onPress={() => router.push('/settings')} style={{ paddingVertical: 14, marginTop: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={{ color: colors.fg, fontFamily: fonts.heading, fontSize: 16, letterSpacing: 0.8 }}>BOTÕES NA TELA E TELA DE PAUSA</Text>
+        <Text style={{ color: colors.accent, fontFamily: fonts.heading, fontSize: 16 }}>AJUSTAR →</Text>
+      </Pressable>
 
       <Button
         title="Ir para a câmera"

@@ -12,7 +12,10 @@ const dir = () => {
 };
 const indexFile = () => new File(Paths.document, 'escudos.json');
 
-type Index = Record<string, string>; // nome do time (normalizado) -> uri
+/** nome do time (normalizado) -> escudo (formato antigo: só o uri). */
+type Index = Record<string, string | { uri: string; name: string }>;
+
+const uriOf = (v: Index[string] | undefined) => (typeof v === 'string' ? v : v?.uri);
 
 function key(name: string): string {
   return name
@@ -43,7 +46,7 @@ function save(i: Index) {
 
 /** Escudo salvo para este time, se houver e o arquivo ainda existir. */
 export function logoFor(teamName: string): string | null {
-  const uri = load()[key(teamName)];
+  const uri = uriOf(load()[key(teamName)]);
   if (!uri) return null;
   return new File(uri).exists ? uri : null;
 }
@@ -56,7 +59,7 @@ export async function pickLogo(teamName: string): Promise<string | null> {
   const out = new File(dir(), `${key(teamName).replace(/[^a-z0-9]+/g, '-') || 'time'}-${Date.now()}.jpg`);
   src.copy(out);
   const i = load();
-  i[key(teamName)] = out.uri;
+  i[key(teamName)] = { uri: out.uri, name: teamName.trim() };
   save(i);
   return out.uri;
 }
@@ -65,4 +68,12 @@ export function removeLogo(teamName: string) {
   const i = load();
   delete i[key(teamName)];
   save(i);
+}
+
+/** Todos os escudos salvos (para a tela de ajustes). */
+export function listLogos(): Array<{ name: string; uri: string }> {
+  return Object.entries(load())
+    .map(([k, v]) => ({ name: typeof v === 'string' ? k : v.name, uri: uriOf(v)! }))
+    .filter((x) => x.uri && new File(x.uri).exists)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
