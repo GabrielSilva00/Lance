@@ -5,12 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type Clip, type Game, type MyPlan } from '../api/client';
 import { Avatar, Icon, Wordmark, type IconName } from '../components/ui';
 import { StartSheet } from '../components/StartSheet';
+import { ViewerHome } from '../components/ViewerHome';
 import { offerUpgrade } from '../state/checkout';
 import { clipThumb, gameThumb } from '../state/gameMedia';
 import { localStore } from '../state/localStore';
 import { PLATFORMS } from '../state/liveTargets';
 import { loadProfilePhoto } from '../state/profile';
 import { DEFAULT_PREFS, isOnboarded, loadPrefs, savePrefs, type RecorderPrefs } from '../state/prefs';
+import type { Entitlements } from '../state/plan';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
@@ -26,7 +28,7 @@ const SPORT: Record<string, string> = {
 };
 
 export default function Home() {
-  const { ready, user, channel, offline } = useSession();
+  const { ready, user, channel, offline, plan: entitlements, account } = useSession();
   const [games, setGames] = useState<Game[]>([]);
   const [clips, setClips] = useState<Clip[]>([]);
   const [plan, setPlan] = useState<MyPlan | null>(null);
@@ -37,8 +39,8 @@ export default function Home() {
 
   // Primeiro acesso: passo a passo de cada botão antes de gravar.
   useEffect(() => {
-    if (user) void isOnboarded().then((ok) => !ok && router.replace('/welcome'));
-  }, [user]);
+    if (user && account?.role !== 'viewer') void isOnboarded().then((ok) => !ok && router.replace('/welcome'));
+  }, [user, account?.role]);
 
   useFocusEffect(
     useCallback(() => {
@@ -74,6 +76,7 @@ export default function Home() {
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   if (!user) return <Redirect href="/login" />;
+  if (account?.role === 'viewer') return <ViewerHome />;
 
   // Gravar: usa a última configuração (esporte, formato, placar, live ou só gravar);
   // pergunta só os times (nome e escudo), que mudam a cada jogo.
@@ -145,6 +148,7 @@ export default function Home() {
         name={user.displayName}
         photo={photo}
         offline={offline}
+        entitlements={account ? entitlements : undefined}
         games={games}
         clips={clips}
         plan={plan}
@@ -168,6 +172,8 @@ export function HomeView(p: {
   onRecord: () => void;
   onHide?: (ids: string[]) => void;
   photo?: string | null;
+  /** Conta local: mostra o teste grátis ou o convite para o Pro. */
+  entitlements?: Entitlements;
 }) {
   const insets = useSafeAreaInsets();
   const freeLeft = !p.offline && p.plan?.plan === 'free' && p.plan.limits.gamesPerMonth != null ? p.plan.limits.gamesPerMonth - p.plan.usage.gamesThisMonth : null;
@@ -220,6 +226,8 @@ export function HomeView(p: {
         <Tile icon="radio-outline" label="Ao vivo" sub="YouTube · Insta" onPress={() => router.push({ pathname: '/game/new', params: { live: 'youtube' } })} />
         <Tile icon="options-outline" label="Ajustes" sub="espera, pausa, botões" onPress={() => router.push('/settings')} />
       </View>
+
+      {p.entitlements && <PlanBanner e={p.entitlements} />}
 
       {/* números: jogos gravados em destaque */}
       {p.games.length > 0 && (
@@ -278,7 +286,6 @@ export function HomeView(p: {
           </Pressable>
         </View>
       )}
-      {p.offline && <Text style={[s.pad, s.offline]}>MODO SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>}
 
       {/* jogos */}
       <SectionHead
@@ -490,3 +497,26 @@ const s = StyleSheet.create({
   guideTitle: { color: colors.fg, fontFamily: fonts.heading, fontSize: 17, letterSpacing: 0.3 },
   guideSub: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
 });
+
+/** Teste grátis (dias que faltam) ou convite para o Pro depois do teste. */
+function PlanBanner({ e }: { e: Entitlements }) {
+  if (e.plan === 'pro' && !e.trial) return null;
+  const trial = e.trial;
+  return (
+    <View style={s.pad}>
+      <Pressable onPress={() => router.push('/plans')} style={({ pressed }) => [s.plan, { marginTop: 14 }, pressed && { opacity: 0.85 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.planTitle}>
+            {trial ? `PRO GRÁTIS · ${e.trialDaysLeft === 1 ? 'ÚLTIMO DIA' : `FALTAM ${e.trialDaysLeft} DIAS`}` : e.trialEnded ? 'SEU TESTE DO PRO ACABOU' : 'VOCÊ ESTÁ NO GRÁTIS'}
+          </Text>
+          <Text style={s.planSub}>
+            {trial
+              ? 'Voz, controle, escudos, cortes de 60 s e jogo inteiro liberados. Depois, continua no Grátis sem cobrar nada.'
+              : 'Continue gravando e cortando. No Pro: voz "Corta!", controle, escudos, telas próprias e jogo inteiro na galeria.'}
+          </Text>
+        </View>
+        <Text style={s.planCta}>{trial ? 'PLANOS →' : 'VER PRO →'}</Text>
+      </Pressable>
+    </View>
+  );
+}

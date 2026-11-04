@@ -281,6 +281,11 @@ export function setOffline(on: boolean, name?: string) {
 export function isOffline(): boolean {
   return offline;
 }
+/** Plano da conta deste celular (definido pela sessão). */
+let localPlan: MyPlan = OFFLINE_PLAN;
+export function setLocalPlan(p: MyPlan) {
+  localPlan = p;
+}
 
 export function offlineProfile(): { user: User; channel: Channel } {
   return {
@@ -311,7 +316,7 @@ const localApi: Partial<Record<keyof typeof remoteApi, (...args: never[]) => Pro
   },
   updateClip: async (id: string, patch: { title?: string; tags?: string[] }) => localStore.updateClip(id, patch),
   deleteClip: async (id: string) => localStore.deleteClip(id),
-  myPlan: async () => OFFLINE_PLAN,
+  myPlan: async () => localPlan,
 };
 
 /** Servidor quando há; no modo sem servidor, o armazenamento do celular. */

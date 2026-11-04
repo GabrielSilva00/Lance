@@ -7,19 +7,21 @@ import { Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from 'reac
 import { pickPauseAudio, pickPauseImage, type PauseSettings } from '../state/pause';
 import type { RecorderPrefs } from '../state/prefs';
 import { colors, fonts } from '../theme';
-import { Icon, ToggleRow } from './ui';
+import { proOnly } from '../lib/upsell';
+import { Icon, ProBadge, ToggleRow } from './ui';
 import { useMusic } from './useMusic';
 
 export type ButtonPrefs = Pick<RecorderPrefs, 'showTags' | 'showMissed' | 'voiceCut' | 'volumeCut'>;
 
 /** Botões opcionais da tela de gravação. */
-export function ButtonsEditor(p: { value: ButtonPrefs; onChange: (b: Partial<ButtonPrefs>) => void; card?: boolean }) {
+export function ButtonsEditor(p: { value: ButtonPrefs; onChange: (b: Partial<ButtonPrefs>) => void; card?: boolean; pro?: boolean }) {
+  const locked = p.pro === false;
   return (
     <View>
       <ToggleRow title="Marcações" hint="Gol, Defesa, Falta, Jogada: o corte já sai com o nome" value={p.value.showTags} card={p.card} onChange={(v) => p.onChange({ showTags: v })} />
       <ToggleRow title="Perdi o lance" hint="Corta um momento de 1 a 10 min atrás" value={p.value.showMissed} card={p.card} onChange={(v) => p.onChange({ showMissed: v })} />
-      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo. Android 13 ou mais novo" value={p.value.voiceCut} card={p.card} onChange={(v) => p.onChange({ voiceCut: v })} />
-      <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.value.volumeCut} card={p.card} onChange={(v) => p.onChange({ volumeCut: v })} />
+      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo. Android 13 ou mais novo" value={p.value.voiceCut} card={p.card} locked={locked} onLocked={() => proOnly('voiceCut')} onChange={(v) => p.onChange({ voiceCut: v })} />
+      <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.value.volumeCut} card={p.card} locked={locked} onLocked={() => proOnly('volumeCut')} onChange={(v) => p.onChange({ volumeCut: v })} />
     </View>
   );
 }
@@ -38,7 +40,8 @@ export function PausePreview(p: { pause: PauseSettings; fallbackSubtitle?: strin
 }
 
 /** Imagem, textos e som da pausa. Salva a cada mudança (onChange). */
-export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettings) => void }) {
+export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettings) => void; pro?: boolean }) {
+  const locked = p.pro === false;
   const [listening, setListening] = useState(false);
   useMusic(p.pause.audio === 'file' ? p.pause.audioUri : null, listening);
   useEffect(() => () => setListening(false), []);
@@ -51,6 +54,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
   const set = (patch: Partial<PauseSettings>) => p.onChange({ ...p.pause, title, subtitle, ...patch });
 
   const pickImage = async () => {
+    if (locked) return proOnly('customScreens');
     const uri = await pickPauseImage().catch((e: Error) => {
       Alert.alert('Não deu para abrir a galeria', e.message);
       return null;
@@ -58,6 +62,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
     if (uri) set({ imageUri: uri });
   };
   const pickAudio = async () => {
+    if (locked) return proOnly('customScreens');
     const a = await pickPauseAudio().catch((e: Error) => {
       Alert.alert('Não deu para abrir os arquivos', e.message);
       return null;
@@ -67,7 +72,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
   const audioOpt = (value: PauseSettings['audio'], label: string) => {
     const on = p.pause.audio === value;
     return (
-      <Pressable key={value} onPress={() => (value === 'file' && !p.pause.audioUri ? void pickAudio() : set({ audio: value }))} style={[st.opt, on && st.optOn]}>
+      <Pressable key={value} onPress={() => (value === 'file' && (locked || !p.pause.audioUri) ? void pickAudio() : set({ audio: value }))} style={[st.opt, on && st.optOn]}>
         <Text style={[st.optText, on && { color: colors.fg }]}>{label}</Text>
       </Pressable>
     );
@@ -80,7 +85,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
           {p.pause.imageUri ? <Image source={{ uri: p.pause.imageUri }} style={st.thumb} /> : <Icon name="image-outline" size={22} color={colors.muted} />}
           <Text style={st.rowText}>{p.pause.imageUri ? 'Imagem escolhida' : 'Fundo do Lance'}</Text>
         </View>
-        <Text style={[st.rowText, { color: colors.accent }]}>{p.pause.imageUri ? 'TROCAR' : 'ESCOLHER'}</Text>
+        {locked ? <ProBadge /> : <Text style={[st.rowText, { color: colors.accent }]}>{p.pause.imageUri ? 'TROCAR' : 'ESCOLHER'}</Text>}
       </Pressable>
       {p.pause.imageUri && (
         <Pressable onPress={() => set({ imageUri: null })} style={{ paddingVertical: 8 }}>
@@ -95,7 +100,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
       <View style={[st.inline, { flexWrap: 'wrap' }]}>
         {audioOpt('silence', 'Silêncio')}
         {audioOpt('mic', 'Som ambiente')}
-        {audioOpt('file', 'Música do celular')}
+        {audioOpt('file', locked ? 'Música do celular · PRO' : 'Música do celular')}
       </View>
       {p.pause.audio === 'file' && (
         <View style={st.row}>

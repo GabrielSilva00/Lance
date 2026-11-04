@@ -3,8 +3,9 @@ import { Text, View } from 'react-native';
 import type { DisplaySettings, Orientation } from '../api/client';
 import { ButtonsEditor, PauseEditor, PausePreview, type ButtonPrefs } from '../components/RecordingSettings';
 import { Choice, Screen, Section, styles, ToggleRow } from '../components/ui';
-import { DEFAULT_INTRO, DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../state/pause';
+import { DEFAULT_INTRO, DEFAULT_PAUSE, limitPause, loadPause, savePause, type PauseSettings } from '../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../state/prefs';
+import { useSession } from '../state/session';
 
 const FORMATS = [
   { value: 'landscape', label: 'Deitado', icon: 'phone-landscape-outline', hint: 'Jogo inteiro, YouTube' },
@@ -23,6 +24,7 @@ export default function RecordingSettingsScreen() {
   const [pause, setPause] = useState<PauseSettings>(DEFAULT_PAUSE);
   const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
   const [showIntro, setShowIntro] = useState(true);
+  const pro = useSession().plan.plan === 'pro';
 
   useEffect(() => {
     void loadPrefs().then((p) => {
@@ -63,7 +65,7 @@ export default function RecordingSettingsScreen() {
       </Section>
 
       <Section title="Botões na tela de gravação" hint="CORTAR, placar, pausar e encerrar ficam sempre.">
-        <ButtonsEditor card value={buttons} onChange={changeButtons} />
+        <ButtonsEditor card pro={pro} value={buttons} onChange={changeButtons} />
       </Section>
 
       <Section title="Tela de espera" hint='Ao abrir a câmera, quem assiste a live vê esta tela até você tocar em COMEÇAR O JOGO.'>
@@ -80,9 +82,10 @@ export default function RecordingSettingsScreen() {
         {showIntro && (
           <>
             <View style={{ height: 12 }} />
-            <PausePreview pause={intro} fallbackSubtitle="Casa x Visitante" />
+            <PausePreview pause={limitPause(intro, pro)} fallbackSubtitle="Casa x Visitante" />
             <PauseEditor
-              pause={intro}
+              pro={pro}
+              pause={limitPause(intro, pro)}
               onChange={(p) => {
                 setIntro(p);
                 void savePause(p, 'intro');
@@ -93,9 +96,10 @@ export default function RecordingSettingsScreen() {
       </Section>
 
       <Section title="Tela de intervalo" hint="O que quem assiste a live vê e ouve quando você toca em ⏸.">
-        <PausePreview pause={pause} fallbackSubtitle="Casa 2 x 1 Visitante" />
+        <PausePreview pause={limitPause(pause, pro)} fallbackSubtitle="Casa 2 x 1 Visitante" />
         <PauseEditor
-          pause={pause}
+          pro={pro}
+          pause={limitPause(pause, pro)}
           onChange={(p) => {
             setPause(p);
             void savePause(p);

@@ -100,3 +100,32 @@ export async function clipThumb(videoUri: string): Promise<string | null> {
   if (new File(out).exists) return out;
   return LanceCamera.thumbnail(videoUri, out, -1).catch(() => null);
 }
+
+/** Nome de arquivo a partir do nome do vídeo ("Gol aos 12 min" → "Gol aos 12 min.mp4"). */
+export function videoFileName(title: string): string {
+  const base = title
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w\s.-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return `${base || 'lance'}.mp4`;
+}
+
+/**
+ * Cópia do vídeo com o nome escolhido, para compartilhar e salvar na galeria
+ * com o nome certo (o original continua com o nome interno).
+ */
+export function namedCopy(uri: string, title: string): string {
+  try {
+    const dir = new Directory(Paths.cache, 'compartilhar');
+    if (dir.exists) dir.delete();
+    dir.create({ intermediates: true });
+    const target = new File(dir, videoFileName(title));
+    new File(uri).copy(target);
+    return target.uri;
+  } catch {
+    return uri;
+  }
+}

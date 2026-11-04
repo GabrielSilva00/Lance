@@ -15,9 +15,11 @@ import { offerUpgrade, startCheckout } from '../../../state/checkout';
 import { buildFullVideo } from '../../../state/gameMedia';
 import { loadTarget, PLATFORMS, saveTarget, streamUrl, targetReady, type LivePlatform, type LiveTarget } from '../../../state/liveTargets';
 import { ButtonsEditor, PauseEditor, PausePreview } from '../../../components/RecordingSettings';
-import { DEFAULT_INTRO, DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../../../state/pause';
+import { DEFAULT_INTRO, DEFAULT_PAUSE, limitPause, loadPause, savePause, type PauseSettings } from '../../../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs, type RecorderPrefs } from '../../../state/prefs';
 import { useSession } from '../../../state/session';
+import { FREE_CUTS_PER_GAME, FREE_MISSED_MAX_MIN } from '../../../state/plan';
+import { proOnly } from '../../../lib/upsell';
 import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
 import { tagsFor } from '../../../lib/sportTags';
@@ -82,7 +84,8 @@ export default function Record() {
 }
 
 function Recorder({ game }: { game: Game }) {
-  const { channel } = useSession();
+  const { channel, plan: entitlements } = useSession();
+  const pro = entitlements.plan === 'pro' || game.pass;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
@@ -100,8 +103,8 @@ function Recorder({ game }: { game: Game }) {
 
   // escudos dos times (lembrados pelo nome do time)
   const [logos, setLogos] = useState(() => ({
-    home: logoFor(game.homeTeam.name),
-    away: logoFor(game.awayTeam.name),
+    home: pro ? logoFor(game.homeTeam.name) : null,
+    away: pro ? logoFor(game.awayTeam.name) : null,
   }));
 
   const r = useRecorder(game, { seconds, saverMode: saver, display, logos });
@@ -123,8 +126,8 @@ function Recorder({ game }: { game: Game }) {
       setButtons({
         showTags: p.showTags,
         showMissed: p.showMissed,
-        voiceCut: p.voiceCut,
-        volumeCut: p.volumeCut,
+        voiceCut: p.voiceCut && pro,
+        volumeCut: p.volumeCut && pro,
       });
       setHintSeen(p.extrasHintSeen);
       setPhase(p.showIntro ? 'intro' : 'countdown');
@@ -181,7 +184,30 @@ function Recorder({ game }: { game: Game }) {
     void savePrefs(b);
   };
 
+  // Grátis: até FREE_CUTS_PER_GAME cortes por jogo (o jogo continua gravando)
+  const cutsCount = useRef(0);
+  useEffect(() => {
+    api
+      .gameClips(game.id)
+      .then((res) => (cutsCount.current = Math.max(cutsCount.current, res.clips.length)))
+      .catch(() => {});
+  }, [game.id]);
+  const limitWarned = useRef(false);
+
   const cut = (tag?: string, o?: { seconds?: number; agoMs?: number; via?: string }) => {
+    if (!pro && cutsCount.current >= FREE_CUTS_PER_GAME) {
+      toast.show(`Grátis: ${FREE_CUTS_PER_GAME} cortes por jogo. O jogo continua gravando.`, 'error');
+      if (!limitWarned.current) {
+        limitWarned.current = true;
+        proOnly('unlimitedCuts', 'Os lances continuam no vídeo do jogo inteiro.');
+      }
+      return;
+    }
+    if (!pro && o?.seconds && o.seconds > 30) {
+      toast.show('Corte de 60 s é do Pro: salvei os últimos 30 s', 'info');
+      o = { ...o, seconds: undefined };
+    }
+    cutsCount.current += 1;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     flash.setValue(1);
     Animated.timing(flash, {
@@ -233,8 +259,8 @@ function Recorder({ game }: { game: Game }) {
   const [pauseBusy, setPauseBusy] = useState(false);
   const [pauseEdit, setPauseEdit] = useState(false);
   useEffect(() => {
-    void loadPause().then(setPause);
-  }, []);
+    void loadPause().then((x) => setPause(limitPause(x, pro)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const scoreLine = display.scoreboard ? `${game.homeTeam.name} ${r.score.home} x ${r.score.away} ${game.awayTeam.name}` : null;
   const applyPause = async (on: boolean, p: PauseSettings = pause) => {
     setPauseBusy(true);
@@ -269,8 +295,8 @@ function Recorder({ game }: { game: Game }) {
   const [introBusy, setIntroBusy] = useState(false);
   const introShown = useRef(false);
   useEffect(() => {
-    void loadPause('intro').then(setIntro);
-  }, []);
+    void loadPause('intro').then((x) => setIntro(limitPause(x, pro)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const matchLine = `${game.homeTeam.name} x ${game.awayTeam.name}`;
   const showIntro = async (p: PauseSettings) => {
     const warning = await LanceCamera.setPause({ paused: true, imageUri: p.imageUri, title: p.title, subtitle: p.subtitle || matchLine, audio: p.audio, audioUri: p.audioUri }).catch(
@@ -388,6 +414,7 @@ function Recorder({ game }: { game: Game }) {
     ]);
 
   const changeLogo = async (side: 'home' | 'away') => {
+    if (!pro) return proOnly('logos');
     const name = side === 'home' ? game.homeTeam.name : game.awayTeam.name;
     if (logos[side]) {
       Alert.alert(`Escudo: ${name}`, undefined, [
@@ -442,7 +469,7 @@ function Recorder({ game }: { game: Game }) {
                   },
                 ])
               }
-              stacked
+              stacked={!landscape}
               onPeriodBack={() => {
                 if (r.score.period <= 1) return;
                 void Haptics.selectionAsync().catch(() => {});
@@ -512,9 +539,6 @@ function Recorder({ game }: { game: Game }) {
           <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
         </View>
 
-        {/* deitado: placar e tempo à esquerda, logo abaixo do topo */}
-        {landscape && bug && <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>{bug}</View>}
-
         <Toast msg={toast.msg} y={toast.y} />
 
         {warnings.length > 0 && (
@@ -562,6 +586,7 @@ function Recorder({ game }: { game: Game }) {
         {landscape ? (
           <View style={{ marginRight: cutSize + 24 + (buttons.showTags ? 100 : 0), gap: 8 }} pointerEvents="box-none">
             <RecentStrip items={r.recent} />
+            {bug}
           </View>
         ) : (
           <View style={{ gap: 12 }} pointerEvents="box-none">
@@ -776,12 +801,12 @@ function CutButton(p: { seconds: number; onPress: () => void; onLongPress: () =>
           {
             width: p.size,
             height: p.size,
-            borderRadius: p.size / 2,
+            borderRadius: 12,
             transform: [{ scale }],
           },
         ]}
       >
-        <View style={[s.cutInner, { borderRadius: p.size / 2 }]}>
+        <View style={[s.cutInner, { borderRadius: 8 }]}>
           <Text style={[s.cutText, p.size < 140 && { fontSize: 26 }]}>CORTAR</Text>
           <Text style={s.cutSub}>{p.seconds}s</Text>
         </View>
@@ -917,6 +942,7 @@ function SettingsSheet(p: {
   platform: LivePlatform;
   onEditLive: () => void;
 }) {
+  const pro = useSession().plan.plan === 'pro';
   const insets = useSafeAreaInsets();
   const logoRow = (side: 'home' | 'away') => {
     const name = side === 'home' ? p.game.homeTeam.name : p.game.awayTeam.name;
@@ -946,9 +972,18 @@ function SettingsSheet(p: {
             title='Comando de voz "Corta!"'
             hint="Fale e o lance é salvo. Android 13 ou mais novo"
             value={p.buttons.voiceCut}
+            locked={!pro}
+            onLocked={() => proOnly('voiceCut')}
             onChange={(v) => p.onButtons({ voiceCut: v })}
           />
-          <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.buttons.volumeCut} onChange={(v) => p.onButtons({ volumeCut: v })} />
+          <ToggleRow
+            title="Botão de volume corta"
+            hint="Também com controle Bluetooth de selfie"
+            value={p.buttons.volumeCut}
+            locked={!pro}
+            onLocked={() => proOnly('volumeCut')}
+            onChange={(v) => p.onButtons({ volumeCut: v })}
+          />
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>NO VÍDEO</Text>
           <ToggleRow title="Placar" hint="Times e gols" value={p.display.scoreboard} onChange={(v) => p.onDisplay({ ...p.display, scoreboard: v })} />
@@ -1074,6 +1109,7 @@ function LiveSheet(p: {
 
 /** Perdi o lance: corta um momento que já passou (a gravação inteira fica no celular). */
 function MissedSheet(p: { open: boolean; recordedMs: number; seconds: number; onClose: () => void; onPick: (agoMs: number) => void }) {
+  const pro = useSession().plan.plan === 'pro';
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={p.open} transparent animationType="slide" onRequestClose={p.onClose} supportedOrientations={['portrait', 'landscape']}>
@@ -1084,10 +1120,16 @@ function MissedSheet(p: { open: boolean; recordedMs: number; seconds: number; on
         <View style={[s.row, { flexWrap: 'wrap', marginTop: 4 }]}>
           {MISSED.map((min) => {
             const ok = p.recordedMs >= min * 60_000;
+            const locked = !pro && min > FREE_MISSED_MAX_MIN;
             return (
-              <Pressable key={min} disabled={!ok} onPress={() => p.onPick(min * 60_000)} style={({ pressed }) => [s.missed, !ok && { opacity: 0.3 }, pressed && s.pressed]}>
+              <Pressable
+                key={min}
+                disabled={!ok && !locked}
+                onPress={() => (locked ? proOnly('missedLong') : p.onPick(min * 60_000))}
+                style={({ pressed }) => [s.missed, (!ok || locked) && { opacity: 0.35 }, pressed && s.pressed]}
+              >
                 <Text style={s.missedNum}>{min}</Text>
-                <Text style={s.missedUnit}>MIN ATRÁS</Text>
+                <Text style={s.missedUnit}>{locked ? 'PRO' : 'MIN ATRÁS'}</Text>
               </Pressable>
             );
           })}
@@ -1119,6 +1161,7 @@ function IntroOverlay(p: {
   awayName: string;
   onLogo: (side: 'home' | 'away') => void;
 }) {
+  const pro = useSession().plan.plan === 'pro';
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const [open, setOpen] = useState<'intro' | 'buttons' | 'pause' | 'logos' | null>('intro');
@@ -1156,9 +1199,9 @@ function IntroOverlay(p: {
         <Text style={s.pausedHint}>
           {p.cameraError ? p.cameraError : p.ready ? 'Quem assiste vê esta tela. O vídeo do jogo começa quando você tocar em COMEÇAR.' : 'Abrindo a câmera…'}
         </Text>
-        {section('intro', 'TELA DE ABERTURA', <PauseEditor pause={p.intro} onChange={p.onIntro} />)}
-        {section('buttons', 'BOTÕES NA TELA', <ButtonsEditor card value={p.buttons} onChange={p.onButtons} />)}
-        {section('pause', 'TELA DE PAUSA', <PauseEditor pause={p.pause} onChange={p.onPause} />)}
+        {section('intro', 'TELA DE ABERTURA', <PauseEditor pro={pro} pause={p.intro} onChange={p.onIntro} />)}
+        {section('buttons', 'BOTÕES NA TELA', <ButtonsEditor card pro={pro} value={p.buttons} onChange={p.onButtons} />)}
+        {section('pause', 'TELA DE PAUSA', <PauseEditor pro={pro} pause={p.pause} onChange={p.onPause} />)}
         {section('logos', 'ESCUDOS', [logoBtn('home', p.homeName), logoBtn('away', p.awayName)])}
       </ScrollView>
       <Pressable onPress={p.onStart} disabled={p.busy} style={({ pressed }) => [s.resume, pressed && s.pressed]}>
@@ -1220,6 +1263,7 @@ function PausedOverlay(p: {
 
 /** O que aparece e toca na pausa. */
 function PauseSheet(p: { open: boolean; pause: PauseSettings; onChange: (p: PauseSettings) => void; onClose: () => void }) {
+  const pro = useSession().plan.plan === 'pro';
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={p.open} transparent animationType="slide" onRequestClose={p.onClose} supportedOrientations={['portrait', 'landscape']}>
@@ -1228,7 +1272,7 @@ function PauseSheet(p: { open: boolean; pause: PauseSettings; onChange: (p: Paus
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text style={s.sheetTitle}>TELA DE PAUSA</Text>
           <Text style={s.sheetHint}>Aparece na live enquanto estiver pausado. Fica salva para os próximos jogos.</Text>
-          <PauseEditor pause={p.pause} onChange={p.onChange} />
+          <PauseEditor pro={pro} pause={p.pause} onChange={p.onChange} />
         </ScrollView>
         <Pressable style={({ pressed }) => [s.sheetBtn, pressed && s.pressed]} onPress={p.onClose}>
           <Text style={s.sheetBtnText}>PRONTO</Text>

@@ -8,6 +8,7 @@ import { Alert, Share, Text, View } from 'react-native';
 import { api, formatBRL, type Clip } from '../../api/client';
 import { LanceCamera } from '../../native/LanceCamera';
 import { localStore } from '../../state/localStore';
+import { namedCopy } from '../../state/gameMedia';
 import { Button, Card, Field, Icon, Pill, Screen, Section, styles } from '../../components/ui';
 import { useSession } from '../../state/session';
 import { colors } from '../../theme';
@@ -40,7 +41,7 @@ export default function ClipScreen() {
       const perm = await requestPermissionsAsync(true, ['video']);
       if (!perm.granted) throw new Error('Permita salvar vídeos na galeria.');
       const album = await Album.get('Lance');
-      const asset = await Asset.create(clip.videoUrl!, album ?? undefined);
+      const asset = await Asset.create(namedCopy(clip.videoUrl!, clip.title), album ?? undefined);
       if (!album) await Album.create('Lance', [asset], false);
       Alert.alert('Salvo', 'O corte está na galeria, no álbum "Lance".');
     } catch (e) {
@@ -52,7 +53,7 @@ export default function ClipScreen() {
 
   const download = async () => {
     if (local) {
-      await Sharing.shareAsync(clip.videoUrl!, { mimeType: 'video/mp4', dialogTitle: clip.title });
+      await Sharing.shareAsync(namedCopy(clip.videoUrl!, clip.title), { mimeType: 'video/mp4', dialogTitle: clip.title });
       return;
     }
     setBusy(true);
@@ -136,9 +137,9 @@ export default function ClipScreen() {
         <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
       )}
       {channel && (
-        <Section title="Editar">
-          <Field label="Título" value={title} onChangeText={setTitle} />
-          <Button title="Salvar título" icon="checkmark" variant="soft" onPress={save} disabled={title === clip.title} />
+        <Section title="Nome do vídeo" hint="Aparece no app e no arquivo que você compartilha ou salva na galeria.">
+          <Field label="Nome" value={title} onChangeText={setTitle} maxLength={100} />
+          <Button title="Salvar nome" icon="checkmark" variant="soft" onPress={save} disabled={!title.trim() || title === clip.title} />
           <Button title="Apagar corte" icon="trash-outline" variant="danger" onPress={remove} />
         </Section>
       )}

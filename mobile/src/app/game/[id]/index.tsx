@@ -4,9 +4,11 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, formatBRL, type Clip, type Game, type MyPlan } from '../../../api/client';
-import { Button, Icon, Screen, styles } from '../../../components/ui';
+import { Button, Field, Icon, Screen, styles } from '../../../components/ui';
+import { shareGame } from '../../../lib/share';
+import { useSession } from '../../../state/session';
 import { startCheckout } from '../../../state/checkout';
-import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, saveToGallery } from '../../../state/gameMedia';
+import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, namedCopy, saveToGallery } from '../../../state/gameMedia';
 import { colors, fonts } from '../../../theme';
 
 type Tab = 'full' | 'best';
@@ -22,15 +24,35 @@ export default function GamePage() {
   const [building, setBuilding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hasFull, setHasFull] = useState(() => hasFullVideo(id));
+  const { offline } = useSession();
+  const [editing, setEditing] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const saveTitle = async () => {
+    const t = newTitle.trim();
+    if (!game || !t) return;
+    try {
+      const g = await api.updateGame(game.id, { title: t });
+      setGame({ ...game, ...g, title: t });
+      setEditing(false);
+    } catch (e) {
+      Alert.alert('Não deu para renomear', (e as Error).message);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
-      api.myGames().then((r) => setGame(r.games.find((g) => g.id === id) ?? null)).catch(() => {});
+      api
+        .myGames()
+        .then((r) => setGame(r.games.find((g) => g.id === id) ?? null))
+        .catch(() => {});
       api
         .gameClips(id)
         .then((r) => setClips(r.clips))
         .catch(() => {});
-      api.myPlan().then(setPlan).catch(() => {});
+      api
+        .myPlan()
+        .then(setPlan)
+        .catch(() => {});
       setHasFull(hasFullVideo(id));
       const h = highlightsFile(id);
       if (h.exists) setBest(h.uri);
@@ -71,7 +93,7 @@ export default function GamePage() {
     }
     setBusy(true);
     try {
-      await saveToGallery(source);
+      await saveToGallery(namedCopy(source, videoTitle));
       Alert.alert('Salvo', 'O vídeo está na galeria, no álbum "Lance".');
     } catch (e) {
       Alert.alert('Não deu para salvar', (e as Error).message);
@@ -94,12 +116,37 @@ export default function GamePage() {
       },
     ]);
 
-  const title = game ? `${game.homeTeam.name} x ${game.awayTeam.name}` : 'Jogo';
+  const title = game ? game.title || `${game.homeTeam.name} x ${game.awayTeam.name}` : 'Jogo';
   const live = game?.status !== 'ended';
+  const videoTitle = tab === 'full' ? title : `${title} - melhores momentos`;
 
   return (
     <Screen scroll>
       <Stack.Screen options={{ title: title.toUpperCase() }} />
+      {game &&
+        (editing ? (
+          <View style={{ marginBottom: 6 }}>
+            <Field label="Nome do jogo e dos vídeos" value={newTitle} onChangeText={setNewTitle} maxLength={80} autoFocus onSubmitEditing={saveTitle} />
+            <View style={[styles.row, { gap: 8 }]}>
+              <Button title="Salvar" icon="checkmark" style={{ flex: 1 }} onPress={saveTitle} disabled={!newTitle.trim()} />
+              <Button title="Cancelar" variant="ghost" style={{ flex: 1 }} onPress={() => setEditing(false)} />
+            </View>
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => {
+              setNewTitle(title);
+              setEditing(true);
+            }}
+            style={[styles.row, { marginBottom: 10 }]}
+            accessibilityLabel="Renomear o jogo"
+          >
+            <Text style={[styles.h2, { flex: 1, marginVertical: 0, fontSize: 20 }]} numberOfLines={2}>
+              {title}
+            </Text>
+            <Icon name="pencil" size={18} color={colors.accent} />
+          </Pressable>
+        ))}
       {game && (
         <View style={s.scoreRow}>
           <Text style={s.team} numberOfLines={1}>
@@ -155,11 +202,32 @@ export default function GamePage() {
 
       {source && (
         <View style={[styles.row, { gap: 8, marginTop: 10 }]}>
-          <Button title="Compartilhar" icon="share-social-outline" style={{ flex: 1 }} onPress={() => void Sharing.shareAsync(source, { mimeType: 'video/mp4' })} />
-          <Button title={tab === 'full' && !fullAllowed ? 'Galeria (Pro)' : 'Galeria'} icon="images-outline" variant="ghost" style={{ flex: 1 }} loading={busy} onPress={toGallery} />
+          <Button
+            title="Compartilhar"
+            icon="share-social-outline"
+            style={{ flex: 1 }}
+            onPress={() => void Sharing.shareAsync(namedCopy(source, videoTitle), { mimeType: 'video/mp4', dialogTitle: videoTitle })}
+          />
+          <Button
+            title={tab === 'full' && !fullAllowed ? 'Galeria (Pro)' : 'Galeria'}
+            icon="images-outline"
+            variant="ghost"
+            style={{ flex: 1 }}
+            loading={busy}
+            onPress={toGallery}
+          />
         </View>
       )}
       {tab === 'best' && best && clips.length > 0 && <Button title="Montar de novo com todos os cortes" variant="text" onPress={makeBest} loading={building} />}
+      {game && (
+        <Button
+          title={live ? 'Chamar a torcida (link ao vivo)' : 'Enviar link do jogo'}
+          icon="link-outline"
+          variant="ghost"
+          onPress={() => void shareGame(game, { offline, live })}
+          style={{ marginTop: 8 }}
+        />
+      )}
       {live && game && <Button title="Continuar gravando" icon="videocam" variant="soft" onPress={() => router.push(`/game/${id}/record`)} style={{ marginTop: 8 }} />}
 
       {clips.length > 0 && (
@@ -167,7 +235,13 @@ export default function GamePage() {
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 8 }]}>Cortes</Text>
           {clips.map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.7 }]}>
-              {c.thumbUrl ? <Image source={{ uri: c.thumbUrl }} style={s.thumb} /> : <View style={[s.thumb, s.noThumb]}><Icon name="play" size={16} color={colors.accent} /></View>}
+              {c.thumbUrl ? (
+                <Image source={{ uri: c.thumbUrl }} style={s.thumb} />
+              ) : (
+                <View style={[s.thumb, s.noThumb]}>
+                  <Icon name="play" size={16} color={colors.accent} />
+                </View>
+              )}
               <Text style={s.clipTitle} numberOfLines={2}>
                 {c.title}
               </Text>

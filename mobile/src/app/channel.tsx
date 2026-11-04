@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, Share, Switch, Text, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, Share, Text, View } from 'react-native';
 import { api, formatBRL, getApiUrl, type Clip, type Sales } from '../api/client';
-import { Avatar, Button, Card, Icon, Screen, styles } from '../components/ui';
+import { Avatar, Button, Card, Icon, Screen, styles, SelectCard } from '../components/ui';
 import { offerUpgrade } from '../state/checkout';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
@@ -107,18 +107,12 @@ export default function ChannelScreen() {
             )}
             {!offline && sales && (
               <Card style={{ marginTop: 10 }}>
-                <View style={[styles.row, { justifyContent: 'space-between' }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.sectionTitle, { fontSize: 16 }]}>Vender cortes · Pro</Text>
-                    <Text style={styles.small}>Quem abre o link vê a prévia com marca d’água e paga no Pix para baixar.</Text>
-                  </View>
-                  <Switch
-                    value={sales.selling}
-                    onValueChange={(v) => void setSelling({ sellClips: v })}
-                    trackColor={{ true: colors.accent, false: colors.surface2 }}
-                    thumbColor={sales.selling ? colors.accentInk : colors.muted}
-                  />
-                </View>
+                <SelectCard
+                  title="Vender cortes · Pro"
+                  hint="Quem abre o link vê a prévia com marca d’água e paga no Pix para baixar."
+                  value={sales.selling}
+                  onChange={(v) => void setSelling({ sellClips: v })}
+                />
                 {sales.selling && (
                   <>
                     <View style={[styles.row, { marginTop: 10, flexWrap: 'wrap' }]}>

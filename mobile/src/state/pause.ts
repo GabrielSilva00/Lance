@@ -87,3 +87,9 @@ export async function pickPauseAudio(): Promise<{ uri: string; name: string } | 
   if (r.canceled || !a) return null;
   return { uri: copyIn(a.uri, a.name ?? 'musica'), name: a.name ?? 'Música' };
 }
+
+/** No Grátis a tela é a do Lance: sem imagem nem música próprias (o texto continua). */
+export function limitPause(p: PauseSettings, pro: boolean): PauseSettings {
+  if (pro) return p;
+  return { ...p, imageUri: null, audio: p.audio === 'file' ? 'silence' : p.audio };
+}

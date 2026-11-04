@@ -105,8 +105,18 @@ export function Section(props: { title: string; hint?: string; children: ReactNo
 }
 
 /** Linha com chave liga/desliga. */
-export function ToggleRow(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void; card?: boolean }) {
-  if (props.card) return <SelectCard {...props} />;
+export function ToggleRow(props: {
+  icon?: IconName;
+  title: string;
+  hint?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  card?: boolean;
+  /** Recurso do Pro sem o plano: mostra o selo PRO e chama onLocked. */
+  locked?: boolean;
+  onLocked?: () => void;
+}) {
+  if (props.card !== false) return <SelectCard {...props} />;
   return (
     <Pressable
       style={styles.toggleRow}
@@ -128,11 +138,11 @@ export function ToggleRow(props: { icon?: IconName; title: string; hint?: string
  * Opção como cartão: o cartão inteiro é o botão. Selecionado = destacado
  * (borda e fundo amarelos, com ✓), ou seja, aparece na tela.
  */
-export function SelectCard(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
-  const on = props.value;
+export function SelectCard(props: { icon?: IconName; title: string; hint?: string; value: boolean; onChange: (v: boolean) => void; locked?: boolean; onLocked?: () => void }) {
+  const on = props.value && !props.locked;
   return (
     <Pressable
-      onPress={() => props.onChange(!on)}
+      onPress={() => (props.locked ? props.onLocked?.() : props.onChange(!on))}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       style={({ pressed }) => [styles.selCard, on && styles.selCardOn, pressed && { opacity: 0.8 }]}
@@ -142,7 +152,18 @@ export function SelectCard(props: { icon?: IconName; title: string; hint?: strin
         <Text style={[styles.selTitle, on && { color: colors.fg }]}>{props.title}</Text>
         {props.hint && <Text style={styles.small}>{props.hint}</Text>}
       </View>
+      {props.locked && <ProBadge />}
     </Pressable>
+  );
+}
+
+/** Selo dos recursos do Pro. */
+export function ProBadge() {
+  return (
+    <View style={styles.proBadge}>
+      <Icon name="lock-closed" size={11} color={colors.accentInk} />
+      <Text style={styles.proBadgeText}>PRO</Text>
+    </View>
   );
 }
 
@@ -175,8 +196,13 @@ export function Choice<T extends string>(props: {
             onPress={() => props.onChange(o.value)}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
-            style={[props.compact ? styles.chip : styles.choice, on && { borderColor: colors.accent, backgroundColor: colors.surface2 }]}
+            style={[props.compact ? styles.chip : styles.choice, on && styles.choiceOn]}
           >
+            {on && !props.compact && (
+              <View style={styles.choiceCheck}>
+                <Icon name="checkmark" size={12} color={colors.accentInk} />
+              </View>
+            )}
             {o.icon && !props.compact && <Icon name={o.icon} size={22} color={on ? colors.accent : colors.muted} />}
             <Text style={[styles.choiceText, on && { color: colors.fg }, props.compact && { fontSize: 15 }]}>{o.label}</Text>
             {o.hint && !props.compact && <Text style={[styles.small, { textAlign: 'center' }]}>{o.hint}</Text>}
@@ -265,6 +291,8 @@ export const styles = StyleSheet.create({
   btn: { minHeight: touch.min, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg, marginVertical: 5 },
   btnText: { fontFamily: fonts.heading, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, marginVertical: 6 },
+  proBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.accent, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 3 },
+  proBadgeText: { color: colors.accentInk, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1 },
   selCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 8, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.surface },
   selCardOn: { borderColor: colors.accent, borderWidth: 2, backgroundColor: 'rgba(245,192,0,0.14)' },
   selCheck: { width: 26, height: 26, borderRadius: 4, borderWidth: 2, borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' },
@@ -299,6 +327,8 @@ export const styles = StyleSheet.create({
     gap: 4,
     padding: space.md,
   },
+  choiceOn: { borderColor: colors.accent, borderWidth: 2, backgroundColor: 'rgba(245,192,0,0.14)' },
+  choiceCheck: { position: 'absolute', top: 6, right: 6, width: 20, height: 20, borderRadius: 3, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,3 +1,5 @@
+import { proOnly } from '../lib/upsell';
+import { useSession } from '../state/session';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable } from 'react-native';
 import { logoFor, pickLogo, removeLogo } from '../state/teamLogos';
@@ -7,9 +9,11 @@ import { Icon } from './ui';
 /** Escudo do time (lembrado pelo nome): aparece no placar da tela e do vídeo. */
 export function TeamLogo(p: { name: string; marginTop?: number }) {
   const name = p.name.trim();
+  const pro = useSession().plan.plan === 'pro';
   const [uri, setUri] = useState<string | null>(null);
-  useEffect(() => setUri(name ? logoFor(name) : null), [name]);
+  useEffect(() => setUri(name && pro ? logoFor(name) : null), [name, pro]);
   const pick = async () => {
+    if (!pro) return proOnly('logos');
     if (!name) {
       Alert.alert('Nome do time', 'Escreva o nome do time antes de escolher o escudo.');
       return;

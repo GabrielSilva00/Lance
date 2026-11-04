@@ -43,6 +43,7 @@ export const TUTORIAL: TutorialStep[] = [
     text: 'Jogada que começou lá atrás, gol com comemoração, confusão? Segure o CORTAR até vibrar: salva 60 segundos em vez de 30.',
     visual: 'hold',
     essential: true,
+    pro: true,
   },
   {
     id: 'placar',
@@ -59,6 +60,7 @@ export const TUTORIAL: TutorialStep[] = [
     title: 'Coloque o escudo do time.',
     text: 'Em Ajustes → Escudo, escolha uma imagem da galeria. Ela aparece no placar da tela e do vídeo. O Lance lembra o escudo pelo nome do time, então no próximo jogo ele já vem.',
     visual: 'logos',
+    pro: true,
   },
   {
     id: 'marcacoes',
@@ -85,6 +87,7 @@ export const TUTORIAL: TutorialStep[] = [
     text: 'Com as mãos ocupadas ou o celular no tripé, é só falar "Corta!" (ou "corta aí"). O Lance ouve pelo mesmo microfone da gravação e salva o lance.',
     tips: ['Precisa de Android 13 ou mais novo.', 'Em lugar muito barulhento, fale perto do celular.', 'Um microfone amarelo aparece no topo quando está ouvindo.'],
     visual: 'voice',
+    pro: true,
     toggle: 'voiceCut',
     toggleLabel: 'Ligar o comando de voz',
   },
@@ -95,6 +98,7 @@ export const TUTORIAL: TutorialStep[] = [
     text: 'Os botões de volume do celular viram CORTAR. Melhor ainda: um controle Bluetooth de selfie (uns R$ 15) no bolso de quem está no banco. Celular no tripé, controle na mão.',
     tips: ['Na gravação o volume não muda: o Lance devolve o volume de antes.'],
     visual: 'volume',
+    pro: true,
     toggle: 'volumeCut',
     toggleLabel: 'Botão de volume e controle cortam',
   },

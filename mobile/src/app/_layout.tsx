@@ -39,6 +39,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="signup" options={{ title: 'CADASTRO' }} />
           <Stack.Screen name="game/new" options={{ title: 'NOVO JOGO' }} />
           <Stack.Screen name="game/[id]/index" options={{ title: 'JOGO' }} />
           <Stack.Screen name="game/[id]/record" options={{ headerShown: false, animation: 'fade' }} />

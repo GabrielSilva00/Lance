@@ -1,8 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { api, formatBRL, type MyPlan, type ProductId } from '../api/client';
 import { Button, Card, Icon, Pill, Screen, styles, type IconName } from '../components/ui';
+import { FREE_CUTS_PER_GAME, FREE_MISSED_MAX_MIN } from '../state/plan';
+import { useSession } from '../state/session';
 import { startCheckout } from '../state/checkout';
 import { colors, fonts } from '../theme';
 
@@ -60,11 +62,15 @@ function PlanCard(p: {
 export default function Plans() {
   const [me, setMe] = useState<MyPlan | null>(null);
   const [busy, setBusy] = useState<ProductId | null>(null);
+  const { offline, account, plan: ent, updateAccount } = useSession();
 
   useFocusEffect(
     useCallback(() => {
-      api.myPlan().then(setMe).catch(() => {});
-    }, []),
+      api
+        .myPlan()
+        .then(setMe)
+        .catch(() => {});
+    }, [ent.plan, ent.proUntil]), // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!me) {
@@ -79,6 +85,21 @@ export default function Plans() {
   const proMonth = price('pro_month');
   const intro = proMonth.priceForYouCents < proMonth.priceCents;
   const buy = async (product: ProductId) => {
+    if (offline && account) {
+      // sem servidor ainda não há Pix: ativa o Pro de demonstração
+      const days = product === 'pro_year' ? 365 : product === 'game_pass' ? 1 : 30;
+      Alert.alert('Pagamento de teste', `O Pix precisa do servidor do Lance. Ativar o Pro de demonstração por ${days === 1 ? '1 dia' : `${days} dias`}?`, [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Ativar',
+          onPress: () => {
+            const base = Math.max(Date.now(), account.proUntil ?? 0);
+            void updateAccount({ proUntil: base + days * 24 * 60 * 60 * 1000 });
+          },
+        },
+      ]);
+      return;
+    }
     setBusy(product);
     await startCheckout(product);
     setBusy(null);
@@ -93,7 +114,13 @@ export default function Plans() {
           {PLAN_NAME[me.plan]}
           {until ? <Text style={styles.muted}>{`  até ${until}`}</Text> : null}
         </Text>
-        {me.plan === 'free' && (
+        {offline && ent.trial && (
+          <Text style={[styles.muted, { color: colors.accent }]}>
+            Teste grátis: falta{ent.trialDaysLeft > 1 ? 'm' : ''} {ent.trialDaysLeft} dia{ent.trialDaysLeft > 1 ? 's' : ''}
+          </Text>
+        )}
+        {offline && ent.trialEnded && <Text style={styles.muted}>Seu teste de 7 dias acabou. Tudo o que você gravou continua aqui.</Text>}
+        {me.plan === 'free' && !offline && (
           <Text style={styles.muted}>
             {me.usage.gamesThisMonth} de {me.limits.gamesPerMonth} jogos este mês · {me.limits.clipsPerGame} cortes por jogo
           </Text>
@@ -109,10 +136,13 @@ export default function Plans() {
         sub={intro ? `depois ${formatBRL(proMonth.priceCents)}/mês · ou ${formatBRL(price('pro_year').priceCents)}/ano` : `ou ${formatBRL(price('pro_year').priceCents)}/ano`}
         features={[
           { icon: 'infinite', text: 'Jogos e cortes ilimitados' },
-          { icon: 'time-outline', text: 'Cortes de 15, 30, 45 ou 60 s' },
-          { icon: 'water-outline', text: 'Sem marca d’água' },
-          { icon: 'cloud-done-outline', text: 'Cortes guardados para sempre' },
+          { icon: 'time-outline', text: 'Segure o CORTAR: 60 s' },
+          { icon: 'mic-outline', text: 'Comando de voz "Corta!" e controle Bluetooth' },
+          { icon: 'shield-outline', text: 'Escudos dos times no placar' },
+          { icon: 'image-outline', text: 'Sua imagem e música na espera e no intervalo' },
+          { icon: 'play-back-outline', text: 'Perdi o lance: até 10 min atrás' },
           { icon: 'film-outline', text: 'Jogo inteiro salvo na galeria' },
+          { icon: 'cash-outline', text: 'Vender cortes e achar jogador (IA)' },
         ]}
         actions={[
           { label: me.plan === 'pro' ? 'Renovar 1 mês' : 'Assinar mensal', product: 'pro_month', primary: true },
@@ -156,18 +186,27 @@ export default function Plans() {
         current={me.plan === 'free'}
         price="R$ 0"
         features={[
-          { icon: 'checkmark', text: '2 jogos por mês, 5 cortes por jogo' },
-          { icon: 'checkmark', text: 'Cortes de 30 s com marca d’água' },
-          { icon: 'checkmark', text: 'Cortes guardados por 7 dias' },
-          { icon: 'close', text: 'Jogo inteiro na galeria', on: false },
+          ...(offline
+            ? [
+                { icon: 'checkmark' as const, text: `Jogos ilimitados, ${FREE_CUTS_PER_GAME} cortes de 30 s por jogo` },
+                { icon: 'checkmark' as const, text: 'Placar, tempo, marcações e live' },
+                { icon: 'checkmark' as const, text: `Perdi o lance: até ${FREE_MISSED_MAX_MIN} min` },
+                { icon: 'checkmark' as const, text: 'Melhores momentos do jogo' },
+                { icon: 'close' as const, text: 'Voz, controle, escudos e telas próprias', on: false },
+                { icon: 'close' as const, text: 'Jogo inteiro na galeria', on: false },
+              ]
+            : [
+                { icon: 'checkmark' as const, text: '2 jogos por mês, 5 cortes por jogo' },
+                { icon: 'checkmark' as const, text: 'Cortes de 30 s com marca d’água' },
+                { icon: 'checkmark' as const, text: 'Cortes guardados por 7 dias' },
+                { icon: 'close' as const, text: 'Jogo inteiro na galeria', on: false },
+              ]),
         ]}
         busy={busy}
         onBuy={buy}
       />
 
-      <Text style={[styles.small, { textAlign: 'center', marginTop: 12 }]}>
-        Pagamento por Pix. Não renova sozinho: avisamos antes de vencer. Sem fidelidade.
-      </Text>
+      <Text style={[styles.small, { textAlign: 'center', marginTop: 12 }]}>Pagamento por Pix. Não renova sozinho: avisamos antes de vencer. Sem fidelidade.</Text>
       <Button title="Voltar" variant="ghost" onPress={() => router.back()} />
     </Screen>
   );
