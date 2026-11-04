@@ -20,6 +20,8 @@ interface Session {
   signIn(token: string, user: User, channel: Channel): Promise<void>;
   signOut(): Promise<void>;
   setChannel(c: Channel): void;
+  /** Troca o nome mostrado no perfil e no canal. */
+  rename(name: string): Promise<void>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -96,7 +98,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setChannel(null);
   }, []);
 
-  return <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, offline, enterOffline, signIn, signOut, setChannel }}>{children}</Ctx.Provider>;
+  const rename = useCallback(
+    async (name: string) => {
+      const n = name.trim();
+      if (!n) return;
+      if (offline) {
+        await enterOffline(n);
+        return;
+      }
+      const c = await api.updateChannel({ name: n });
+      setChannel(c);
+      setUser((u) => (u ? { ...u, displayName: n } : u));
+    },
+    [offline, enterOffline],
+  );
+
+  return <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, offline, enterOffline, signIn, signOut, setChannel, rename }}>{children}</Ctx.Provider>;
 }
 
 export function useSession(): Session {

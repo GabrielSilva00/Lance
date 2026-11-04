@@ -7,6 +7,7 @@ internal object CameraRegistry {
   @Volatile var overlay: ScoreOverlay? = null
   /** Comando de voz pedido pelo JS (vale para a próxima sessão também). */
   @Volatile var voiceCut = false
+  @Volatile var micMuted = false
 
   var session: CaptureSession? = null
     set(value) {

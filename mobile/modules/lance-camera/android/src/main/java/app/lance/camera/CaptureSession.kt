@@ -70,6 +70,12 @@ internal class CaptureSession(
   @Volatile private var pauseAudio: PauseAudio? = null
   /** Na pausa: "mic" deixa o som ambiente; senão silêncio ou a música. */
   @Volatile private var pauseKeepsMic = false
+  /** Microfone bloqueado por quem grava (o "Corta!" por voz continua ouvindo). */
+  @Volatile private var micMuted = false
+
+  fun setMicMuted(muted: Boolean) {
+    micMuted = muted
+  }
   private var overlayBitmap: Bitmap? = null
   private val recorder: SegmentingRecordController
   private var bitrateAdapter: QueueAwareBitrateAdapter? = null
@@ -132,6 +138,7 @@ internal class CaptureSession(
         preview?.let { attachPreviewNow(it) }
         listenThermal()
         if (CameraRegistry.voiceCut) setVoice(true)
+        micMuted = CameraRegistry.micMuted
         onReady()
       } catch (e: Exception) {
         onError(e)
@@ -289,7 +296,8 @@ internal class CaptureSession(
     mic.setAudioEffect(object : CustomAudioEffect() {
       override fun process(pcmBuffer: ByteArray): ByteArray {
         voice?.feed(pcmBuffer, mic.sampleRate, mic.isStereo)
-        if (!paused || pauseKeepsMic) return pcmBuffer
+        if (!paused) return if (micMuted) ByteArray(pcmBuffer.size) else pcmBuffer
+        if (pauseKeepsMic) return if (micMuted) ByteArray(pcmBuffer.size) else pcmBuffer
         return pauseAudio?.fill(pcmBuffer) ?: ByteArray(pcmBuffer.size)
       }
     })

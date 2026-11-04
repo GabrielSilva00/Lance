@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -117,8 +118,20 @@ export function ToggleRow(props: { icon?: IconName; title: string; hint?: string
         <Text style={styles.p}>{props.title}</Text>
         {props.hint && <Text style={styles.small}>{props.hint}</Text>}
       </View>
-      <Switch value={props.value} onValueChange={props.onChange} trackColor={{ true: colors.accent, false: colors.line }} thumbColor={props.value ? colors.accentInk : colors.muted} />
+      <Toggle value={props.value} />
     </Pressable>
+  );
+}
+
+/** Chave liga/desliga grande e com texto, fácil de ver no sol. */
+export function Toggle(props: { value: boolean }) {
+  const on = props.value;
+  return (
+    <View style={[styles.toggle, on ? styles.toggleOn : styles.toggleOff]}>
+      {on && <Text style={[styles.toggleText, { color: colors.accentInk, marginLeft: 8 }]}>LIGADO</Text>}
+      <View style={[styles.knob, on ? { backgroundColor: colors.accentInk } : { backgroundColor: colors.muted }]} />
+      {!on && <Text style={[styles.toggleText, { color: colors.muted, marginRight: 8 }]}>DESLIG.</Text>}
+    </View>
   );
 }
 
@@ -164,8 +177,9 @@ export function Pill(props: { label: string; tone?: 'live' | 'muted' | 'accent';
   );
 }
 
-export function Avatar(props: { name: string; size?: number }) {
+export function Avatar(props: { name: string; size?: number; uri?: string | null }) {
   const size = props.size ?? 44;
+  if (props.uri) return <Image source={{ uri: props.uri }} style={{ width: size, height: size, borderRadius: radius.md }} />;
   const initials = props.name
     .split(/\s+/)
     .map((w) => w[0] ?? '')
@@ -228,6 +242,11 @@ export const styles = StyleSheet.create({
   btn: { minHeight: touch.min, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg, marginVertical: 5 },
   btnText: { fontFamily: fonts.heading, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase' },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: space.lg, marginVertical: 6 },
+  toggle: { width: 100, height: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
+  toggleOn: { backgroundColor: colors.accent },
+  toggleOff: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line },
+  knob: { width: 28, height: 28, borderRadius: 14 },
+  toggleText: { fontFamily: fonts.heading, fontSize: 13, letterSpacing: 1 },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -237,8 +256,11 @@ export const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   choice: {
+    // mesma largura para todas as opções (o texto quebra em vez de esticar uma delas)
     flexGrow: 1,
-    flexBasis: 140,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 130,
     minHeight: 92,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -260,7 +282,7 @@ export const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
-  choiceText: { fontFamily: fonts.heading, color: colors.muted, fontSize: 18, letterSpacing: 0.6, textTransform: 'uppercase' },
+  choiceText: { fontFamily: fonts.heading, color: colors.muted, fontSize: 18, letterSpacing: 0.6, textTransform: 'uppercase', textAlign: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.sm, alignSelf: 'flex-start' },
   pillText: { fontFamily: fonts.heading, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
   avatar: { backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },

@@ -35,3 +35,10 @@ export function formatClock(ms: number): string {
   const sec = total % 60;
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
+
+/** Volta um tempo (marcou o próximo sem querer). O cronômetro não muda. */
+export function prevPeriod(s: ScoreState, now: number): ScoreState {
+  if (s.period <= 1) return s;
+  void now;
+  return { ...s, period: s.period - 1 };
+}

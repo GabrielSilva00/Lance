@@ -1,9 +1,35 @@
+import { File, Paths } from 'expo-file-system';
 /**
  * Identidade visual do Lance: transmissão esportiva.
  * Grafite + amarelo de placar, tipografia condensada (Barlow Condensed),
  * cantos retos, pouca decoração. Alto contraste para usar no sol.
  */
-export const colors = {
+export type ThemeMode = 'dark' | 'light';
+
+/** Tema escolhido no perfil; lido de forma síncrona ao abrir o app (os estilos são montados uma vez). */
+function readTheme(): ThemeMode {
+  try {
+    const f = new File(Paths.document, 'tema.txt');
+    return f.exists && f.textSync().trim() === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export const themeMode: ThemeMode = readTheme();
+
+/** Grava o tema; vale ao recarregar o app. */
+export function saveTheme(mode: ThemeMode) {
+  try {
+    const f = new File(Paths.document, 'tema.txt');
+    if (!f.exists) f.create();
+    f.write(mode);
+  } catch {
+    // sem disco: fica o tema atual
+  }
+}
+
+const dark = {
   bg: '#0D0E10',
   surface: '#16181C',
   surface2: '#1E2126',
@@ -12,15 +38,33 @@ export const colors = {
   muted: '#8E929A',
   faint: '#5C6068',
   accent: '#F5D000', // amarelo placar
+};
+
+// Claro: papel e grafite; o amarelo escurece um pouco para ler em fundo claro.
+const light = {
+  bg: '#F4F3EF',
+  surface: '#FFFFFF',
+  surface2: '#ECEAE4',
+  line: '#D6D3CB',
+  fg: '#121316',
+  muted: '#5B5F67',
+  faint: '#8F939B',
+  accent: '#E2BC00',
+};
+
+const base = themeMode === 'light' ? light : dark;
+
+export const colors = {
+  ...base,
   accentInk: '#111111',
   rec: '#E8322B',
   ok: '#3DD68C',
   warn: '#F59E0B',
   scrim: 'rgba(0,0,0,0.6)',
   // nomes antigos, usados em telas ainda não migradas
-  card: '#16181C',
-  card2: '#1E2126',
-  border: '#2B2E35',
+  card: base.surface,
+  card2: base.surface2,
+  border: base.line,
   accentFg: '#111111',
   accentSoft: 'rgba(245,208,0,0.12)',
   live: '#E8322B',

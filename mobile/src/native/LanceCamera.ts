@@ -78,11 +78,15 @@ export interface LanceCameraModule {
   /** trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início). */
   concatSegments(uris: string[], outputUri: string, trimStartMs: number): Promise<{ uri: string; bytes: number }>;
   deleteFiles(uris: string[]): Promise<void>;
+  /** Miniatura JPEG de um vídeo do celular; atMs < 0 = perto do fim. Devolve o uri ou null. */
+  thumbnail(videoUri: string, outputUri: string, atMs: number): Promise<string | null>;
   getThermalState(): ThermalState;
   /** Liga/desliga o botão de volume (e controle Bluetooth) como CORTAR. */
   setVolumeCut(enabled: boolean): void;
   /** Comando de voz "Corta!" (Android 13+), ouvindo o microfone da gravação. */
   setVoiceCut(enabled: boolean): void;
+  /** Bloqueia o microfone: o vídeo e a live ficam sem som (o comando de voz continua ouvindo). */
+  setMicMuted(muted: boolean): void;
   /**
    * Pausa a live e a gravação: a live mostra a imagem (com título) e toca a
    * música, o som ambiente ou silêncio; o vídeo do jogo pula o intervalo.
@@ -134,10 +138,14 @@ class SimulatedCamera implements LanceCameraModule {
     throw new Error('Simulador não grava vídeo: use um development build.');
   }
   async deleteFiles() {}
+  async thumbnail() {
+    return null;
+  }
   getThermalState(): ThermalState {
     return 'nominal';
   }
   setVolumeCut() {}
+  setMicMuted() {}
   async setPause() {
     return null;
   }

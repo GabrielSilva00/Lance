@@ -1,6 +1,10 @@
 import type { Team } from './scoreboard.js';
 
-export const CLIP_TAGS = ['gol', 'defesa', 'falta', 'jogada', 'cartao', 'ponto', 'cesta', 'outro'] as const;
+export const CLIP_TAGS = [
+  'gol', 'defesa', 'falta', 'jogada', 'cartao', 'ponto', 'cesta', 'outro',
+  // marcações por esporte (vôlei, basquete, beach tennis, handebol)
+  'bloqueio', 'recepcao', 'ataque', 'saque', 'tres', 'toco', 'assistencia', 'smash', 'voleio', 'contra_ataque',
+] as const;
 export type ClipTag = (typeof CLIP_TAGS)[number];
 
 const TAG_LABEL: Record<ClipTag, string> = {
@@ -12,6 +16,16 @@ const TAG_LABEL: Record<ClipTag, string> = {
   ponto: 'Ponto',
   cesta: 'Cesta',
   outro: 'Lance',
+  bloqueio: 'Bloqueio',
+  recepcao: 'Recepção',
+  ataque: 'Ataque',
+  saque: 'Saque',
+  tres: 'Bola de 3',
+  toco: 'Toco',
+  assistencia: 'Assistência',
+  smash: 'Smash',
+  voleio: 'Voleio',
+  contra_ataque: 'Contra-ataque',
 };
 
 export interface TitleInput {

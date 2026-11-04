@@ -8,6 +8,7 @@ import { pickPauseAudio, pickPauseImage, type PauseSettings } from '../state/pau
 import type { RecorderPrefs } from '../state/prefs';
 import { colors, fonts } from '../theme';
 import { Icon, ToggleRow } from './ui';
+import { useMusic } from './useMusic';
 
 export type ButtonPrefs = Pick<RecorderPrefs, 'showTags' | 'showMissed' | 'voiceCut' | 'volumeCut'>;
 
@@ -38,6 +39,9 @@ export function PausePreview(p: { pause: PauseSettings; fallbackSubtitle?: strin
 
 /** Imagem, textos e som da pausa. Salva a cada mudança (onChange). */
 export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettings) => void }) {
+  const [listening, setListening] = useState(false);
+  useMusic(p.pause.audio === 'file' ? p.pause.audioUri : null, listening);
+  useEffect(() => () => setListening(false), []);
   const [title, setTitle] = useState(p.pause.title);
   const [subtitle, setSubtitle] = useState(p.pause.subtitle);
   useEffect(() => {
@@ -94,12 +98,22 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
         {audioOpt('file', 'Música do celular')}
       </View>
       {p.pause.audio === 'file' && (
-        <Pressable onPress={pickAudio} style={st.row}>
+        <View style={st.row}>
+          <Pressable
+            onPress={() => setListening((v) => !v)}
+            disabled={!p.pause.audioUri}
+            style={[st.play, listening && { backgroundColor: colors.accent }]}
+            accessibilityLabel={listening ? 'Parar a música' : 'Ouvir a música'}
+          >
+            <Icon name={listening ? 'stop' : 'play'} size={16} color={listening ? colors.accentInk : colors.fg} />
+          </Pressable>
           <Text style={[st.rowText, { flex: 1 }]} numberOfLines={1}>
-            ♪ {p.pause.audioName ?? 'Escolher música'}
+            {p.pause.audioName ?? 'Escolher música'}
           </Text>
-          <Text style={[st.rowText, { color: colors.accent }]}>TROCAR</Text>
-        </Pressable>
+          <Pressable onPress={pickAudio} hitSlop={8}>
+            <Text style={[st.rowText, { color: colors.accent }]}>TROCAR</Text>
+          </Pressable>
+        </View>
       )}
       <Text style={st.note}>Música com direitos autorais pode derrubar a live no YouTube e no Instagram. Prefira músicas livres ou suas.</Text>
     </View>
@@ -110,6 +124,7 @@ const st = StyleSheet.create({
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowText: { color: colors.fg, fontFamily: fonts.heading, fontSize: 17, letterSpacing: 0.6 },
+  play: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   thumb: { width: 44, height: 26, borderRadius: 3 },
   label: { color: colors.muted, fontFamily: fonts.label, fontSize: 13, letterSpacing: 1.2, marginTop: 12, marginBottom: 6 },
   input: { minHeight: 52, borderRadius: 4, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 16, paddingHorizontal: 12 },

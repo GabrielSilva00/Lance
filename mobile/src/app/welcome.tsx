@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TutorialVisual } from '../components/TutorialVisual';
-import { Button, Icon, Pill } from '../components/ui';
+import { Button, Icon, Pill, Toggle } from '../components/ui';
 import { TUTORIAL, tutorialStep, type TutorialToggle } from '../lib/tutorial';
 import { loadPrefs, savePrefs, setOnboarded } from '../state/prefs';
 import { colors, fonts } from '../theme';
@@ -112,15 +112,10 @@ export default function Welcome() {
           </View>
         ))}
         {step.toggle && (
-          <View style={st.toggle}>
+          <Pressable style={st.toggle} onPress={() => setToggle(step.toggle!, !toggles[step.toggle!])} accessibilityRole="switch" accessibilityState={{ checked: toggles[step.toggle] }}>
             <Text style={st.toggleText}>{step.toggleLabel}</Text>
-            <Switch
-              value={toggles[step.toggle]}
-              onValueChange={(v) => setToggle(step.toggle!, v)}
-              trackColor={{ true: colors.accent, false: colors.surface2 }}
-              thumbColor={toggles[step.toggle] ? colors.accentInk : colors.muted}
-            />
-          </View>
+            <Toggle value={toggles[step.toggle]} />
+          </Pressable>
         )}
       </ScrollView>
 

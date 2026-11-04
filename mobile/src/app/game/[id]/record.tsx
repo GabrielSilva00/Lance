@@ -8,11 +8,11 @@ import { ActivityIndicator, Alert, Animated, Easing, Image, Linking, Modal, Pres
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, formatBRL, type DisplaySettings, type Game, type MyPlan } from '../../../api/client';
 import { Icon, ToggleRow, type IconName } from '../../../components/ui';
-import { addPoint, elapsedAt, formatClock, nextPeriod, toggleClock } from '../../../lib/scoreboard';
+import { addPoint, elapsedAt, formatClock, nextPeriod, prevPeriod, toggleClock } from '../../../lib/scoreboard';
 import { CameraPreview } from '../../../native/CameraPreview';
 import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { offerUpgrade, startCheckout } from '../../../state/checkout';
-import { deleteRecording, saveFullRecording } from '../../../state/fullRecording';
+import { buildFullVideo } from '../../../state/gameMedia';
 import { loadTarget, PLATFORMS, saveTarget, streamUrl, targetReady, type LivePlatform, type LiveTarget } from '../../../state/liveTargets';
 import { ButtonsEditor, PauseEditor, PausePreview } from '../../../components/RecordingSettings';
 import { DEFAULT_INTRO, DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../../../state/pause';
@@ -20,14 +20,11 @@ import { DEFAULT_PREFS, loadPrefs, savePrefs, type RecorderPrefs } from '../../.
 import { useSession } from '../../../state/session';
 import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
+import { tagsFor } from '../../../lib/sportTags';
+import { useMusic } from '../../../components/useMusic';
 import { colors, fonts } from '../../../theme';
 
-const TAGS: ReadonlyArray<{ tag: string; label: string }> = [
-  { tag: 'gol', label: 'Gol' },
-  { tag: 'defesa', label: 'Defesa' },
-  { tag: 'falta', label: 'Falta' },
-  { tag: 'jogada', label: 'Jogada' },
-];
+
 
 const BAR = 'rgba(8,9,11,0.78)';
 const LINE = 'rgba(255,255,255,0.14)';
@@ -98,6 +95,8 @@ function Recorder({ game }: { game: Game }) {
   const [, force] = useState(0);
   const seconds = channel?.defaultClipSeconds ?? 30;
   const streaming = game.mode === 'live';
+  // marcações do esporte (vôlei: Ponto, Bloqueio…; basquete: Cesta, Toco…)
+  const sportTags = tagsFor(game.sport);
 
   // escudos dos times (lembrados pelo nome do time)
   const [logos, setLogos] = useState(() => ({
@@ -128,7 +127,7 @@ function Recorder({ game }: { game: Game }) {
         volumeCut: p.volumeCut,
       });
       setHintSeen(p.extrasHintSeen);
-      setPhase(p.showIntro ? 'intro' : 'game');
+      setPhase(p.showIntro ? 'intro' : 'countdown');
       setPlatform(p.livePlatform);
       setTarget(await loadTarget(p.livePlatform));
     });
@@ -190,7 +189,7 @@ function Recorder({ game }: { game: Game }) {
       duration: 420,
       useNativeDriver: true,
     }).start();
-    const name = tag ? (TAGS.find((t) => t.tag === tag)?.label ?? 'Lance') : 'Lance';
+    const name = tag ? (sportTags.find((t) => t.tag === tag)?.label ?? 'Lance') : 'Lance';
     const extra = o?.agoMs ? ` (de ${Math.round(o.agoMs / 60_000)} min atrás)` : o?.seconds ? ` (${o.seconds}s)` : '';
     toast.show(`${name} salvo${extra}${o?.via ? ` · ${o.via}` : ''}`, 'info');
     void r.tap(tag, o);
@@ -264,7 +263,8 @@ function Recorder({ game }: { game: Game }) {
   };
 
   // ---------- abertura: "Já vamos começar" até tocar em COMEÇAR ----------
-  const [phase, setPhase] = useState<'loading' | 'intro' | 'game'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'intro' | 'countdown' | 'game'>('loading');
+  const [count, setCount] = useState<number | null>(null);
   const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
   const [introBusy, setIntroBusy] = useState(false);
   const introShown = useRef(false);
@@ -280,7 +280,7 @@ function Recorder({ game }: { game: Game }) {
   };
   // assim que a câmera começa, quem assiste já vê a abertura (e o vídeo do jogo ainda não grava)
   useEffect(() => {
-    if (phase !== 'intro' || r.recordingSince == null || introShown.current) return;
+    if ((phase !== 'intro' && phase !== 'countdown') || r.recordingSince == null || introShown.current) return;
     introShown.current = true;
     void showIntro(intro);
   }, [phase, r.recordingSince]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -289,18 +289,49 @@ function Recorder({ game }: { game: Game }) {
     void savePause(p, 'intro');
     if (phase === 'intro' && introShown.current) void showIntro(p);
   };
-  const startMatch = async () => {
-    setIntroBusy(true);
-    try {
-      if (introShown.current) await LanceCamera.setPause({ paused: false, audio: 'silence' });
-      setPhase('game');
-      toast.show('Começou! Quem assiste já vê a câmera.', 'ok');
-    } catch (e) {
-      toast.show((e as Error).message, 'error');
-    } finally {
-      setIntroBusy(false);
-    }
+  // COMEÇAR: contagem 3, 2, 1 na tela de quem grava (quem assiste segue vendo a abertura) e começa.
+  const startMatch = () => setPhase('countdown');
+  useEffect(() => {
+    if (phase !== 'countdown') return;
+    let n = 3;
+    setCount(n);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    const t = setInterval(async () => {
+      n -= 1;
+      if (n > 0) {
+        setCount(n);
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        return;
+      }
+      clearInterval(t);
+      setIntroBusy(true);
+      try {
+        if (introShown.current) await LanceCamera.setPause({ paused: false, audio: 'silence' });
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        toast.show('Começou! Quem assiste já vê a câmera.', 'ok');
+      } catch (e) {
+        toast.show((e as Error).message, 'error');
+      } finally {
+        setIntroBusy(false);
+        setCount(null);
+        setPhase('game');
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Microfone: um toque bloqueia o som do jogo (a live e o vídeo ficam mudos); outro toque libera.
+  const [micMuted, setMicMuted] = useState(false);
+  const toggleMic = () => {
+    const next = !micMuted;
+    setMicMuted(next);
+    LanceCamera.setMicMuted?.(next);
+    toast.show(next ? 'Microfone bloqueado: sem som no vídeo e na live' : 'Microfone ligado', next ? 'error' : 'ok');
   };
+
+  // Música da abertura/intervalo também toca no celular de quem grava (para saber o que a live está ouvindo).
+  const screenMusic = phase === 'intro' || phase === 'countdown' ? intro : pausedAt != null ? pause : null;
+  useMusic(screenMusic?.audio === 'file' ? screenMusic.audioUri : null, screenMusic != null && r.recordingSince != null, 0.5);
 
   const live = r.liveState === 'live';
   const liveBusy = r.liveState === 'connecting' || r.liveState === 'reconnecting';
@@ -333,47 +364,27 @@ function Recorder({ game }: { game: Game }) {
     }
   };
 
-  const end = async (keepVideo: boolean) => {
-    setSaving(keepVideo ? 'Salvando o jogo inteiro na galeria…' : 'Encerrando…');
+  // Encerrar: o jogo inteiro sempre fica salvo no app (galeria é opcional, na página do jogo).
+  const end = async () => {
+    setSaving('Salvando o jogo inteiro…');
     try {
       await r.stop();
-      if (keepVideo) await saveFullRecording(game.id);
-      else deleteRecording(game.id);
+      await buildFullVideo(game.id);
       await api.finishGame(game.id).catch(() => {});
       setSaving(null);
-      if (keepVideo) Alert.alert('Vídeo salvo', 'O jogo completo está na galeria, no álbum "Lance".');
-      router.replace('/channel');
+      router.replace({ pathname: '/game/[id]', params: { id: game.id } });
     } catch (e) {
       setSaving(null);
-      Alert.alert('Não deu para salvar o vídeo', `${(e as Error).message}\n\nOs pedaços continuam no celular.`);
+      Alert.alert('Não deu para juntar o vídeo do jogo', `${(e as Error).message}\n\nOs cortes estão salvos.`, [
+        { text: 'OK', onPress: () => router.replace({ pathname: '/game/[id]', params: { id: game.id } }) },
+      ]);
     }
   };
 
   const finish = () =>
-    Alert.alert('Encerrar gravação?', live ? 'A live também será encerrada.' : 'Os cortes continuam salvos.', [
-      { text: 'Continuar', style: 'cancel' },
-      {
-        text: 'Descartar vídeo',
-        style: 'destructive',
-        onPress: () => void end(false),
-      },
-      fullVideoAllowed
-        ? { text: 'Salvar na galeria', onPress: () => void end(true) }
-        : {
-            text: 'Salvar na galeria (Pro)',
-            onPress: () =>
-              Alert.alert('Jogo inteiro na galeria', 'Salvar o vídeo completo é do Pro.', [
-                { text: 'Agora não', style: 'cancel' },
-                {
-                  text: `Este jogo (${formatBRL(490)})`,
-                  onPress: () => void startCheckout('game_pass', game.id),
-                },
-                {
-                  text: 'Ver planos',
-                  onPress: () => router.push('/plans'),
-                },
-              ]),
-          },
+    Alert.alert('Encerrar o jogo?', `${live ? 'A live também será encerrada. ' : ''}O jogo inteiro e os cortes ficam salvos no app.`, [
+      { text: 'Continuar gravando', style: 'cancel' },
+      { text: 'Encerrar', style: 'destructive', onPress: () => void end() },
     ]);
 
   const changeLogo = async (side: 'home' | 'away') => {
@@ -431,22 +442,31 @@ function Recorder({ game }: { game: Game }) {
                   },
                 ])
               }
+              stacked={!landscape}
+              onPeriodBack={() => {
+                if (r.score.period <= 1) return;
+                void Haptics.selectionAsync().catch(() => {});
+                r.setScore((x) => prevPeriod(x, Date.now()));
+                toast.show(`Voltou para o ${r.score.period - 1}º tempo`, 'info');
+              }}
             />
     </View>
   ) : null;
-  const cutSize = landscape ? 132 : 150;
+  const cutSize = landscape ? 108 : 112;
 
   const tags = (vertical: boolean) =>
     buttons.showTags ? (
       <View style={vertical ? { gap: 6 } : s.tagRow}>
-        {TAGS.map((t) => (
+        {sportTags.map((t) => (
           <Pressable
             key={t.tag}
             onPress={() => cut(t.tag)}
             style={({ pressed }) => [s.tag, !vertical && { flex: 1 }, pressed && s.pressed]}
             accessibilityLabel={`Cortar: ${t.label}`}
           >
-            <Text style={s.tagText}>{t.label}</Text>
+            <Text style={s.tagText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {t.label}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -486,6 +506,7 @@ function Recorder({ game }: { game: Game }) {
             )}
           </View>
           {buttons.showMissed && <SquareButton icon="play-back" label="Perdi o lance" onPress={() => setMissedOpen(true)} />}
+          <SquareButton icon={micMuted ? 'mic-off' : 'mic'} label={micMuted ? 'Ligar o microfone' : 'Desligar o microfone'} active={micMuted} onPress={toggleMic} />
           <SquareButton icon="pause" label="Pausar" onPress={() => void applyPause(true)} />
           <SquareButton icon="options-outline" label="Ajustes" onPress={() => setSettingsOpen(true)} />
           <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
@@ -543,8 +564,10 @@ function Recorder({ game }: { game: Game }) {
         ) : (
           <View style={{ gap: 12 }} pointerEvents="box-none">
             <RecentStrip items={r.recent} />
-            {bug}
-            <View style={{ alignItems: 'center' }}>
+            <View style={[s.row, { alignItems: 'flex-end', gap: 10 }]} pointerEvents="box-none">
+              <View style={{ flex: 1 }} pointerEvents="box-none">
+                {bug}
+              </View>
               <CutButton seconds={seconds} size={cutSize} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} />
             </View>
             {tags(false)}
@@ -637,6 +660,13 @@ function Recorder({ game }: { game: Game }) {
         />
       )}
 
+      {phase === 'countdown' && (
+        <View style={[StyleSheet.absoluteFill, s.countdown]} pointerEvents="none">
+          <Text style={s.countNum}>{count ?? '…'}</Text>
+          <Text style={s.countText}>{count == null ? 'ABRINDO A CÂMERA' : 'PREPARE-SE'}</Text>
+        </View>
+      )}
+
       {pausedAt != null && (
         <PausedOverlay
           pause={pause}
@@ -707,14 +737,14 @@ function LivePill(p: { state: string; platform: string; supported: boolean; onPr
   );
 }
 
-function SquareButton(p: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
+function SquareButton(p: { icon: IconName; label: string; onPress: () => void; danger?: boolean; active?: boolean }) {
   return (
     <Pressable
       onPress={p.onPress}
       accessibilityLabel={p.label}
-      style={({ pressed }) => [s.square, p.danger && { backgroundColor: colors.rec, borderColor: colors.rec }, pressed && s.pressed]}
+      style={({ pressed }) => [s.square, p.danger && { backgroundColor: colors.rec, borderColor: colors.rec }, p.active && { borderColor: colors.rec }, pressed && s.pressed]}
     >
-      <Icon name={p.icon} size={p.danger ? 16 : 20} color="#fff" />
+      <Icon name={p.icon} size={p.danger ? 16 : 20} color={p.active ? colors.rec : '#fff'} />
     </Pressable>
   );
 }
@@ -771,6 +801,8 @@ function ScoreBug(p: {
   onScore: (side: 'home' | 'away', d: 1 | -1) => void;
   onClock: () => void;
   onPeriod: () => void;
+  onPeriodBack: () => void;
+  stacked?: boolean;
 }) {
   const team = (side: 'home' | 'away') => {
     const t = side === 'home' ? p.game.homeTeam : p.game.awayTeam;
@@ -791,16 +823,7 @@ function ScoreBug(p: {
       </Pressable>
     );
   };
-  return (
-    <View style={s.bug}>
-      {p.display.scoreboard && (
-        <>
-          {team('home')}
-          <View style={s.bugSep} />
-          {team('away')}
-        </>
-      )}
-      {p.display.clock && (
+  const clock = p.display.clock ? (
         <>
           <Pressable
             onPress={p.onClock}
@@ -810,11 +833,37 @@ function ScoreBug(p: {
             {!p.score.clockRunning && <Icon name="play" size={12} color={colors.accentInk} />}
             <Text style={[s.bugClockText, !p.score.clockRunning && { color: colors.accentInk }]}>{formatClock(elapsedAt(p.score, p.now))}</Text>
           </Pressable>
-          <Pressable onPress={p.onPeriod} style={({ pressed }) => [s.bugPeriod, pressed && s.pressed]} accessibilityLabel="Próximo tempo">
+          <Pressable
+            onPress={p.onPeriod}
+            onLongPress={p.onPeriodBack}
+            delayLongPress={500}
+            style={({ pressed }) => [s.bugPeriod, pressed && s.pressed]}
+            accessibilityLabel="Próximo tempo. Segure para voltar um tempo"
+          >
             <Text style={s.bugClockText}>{p.score.period}ºT</Text>
           </Pressable>
         </>
-      )}
+      ) : null;
+  const teams = p.display.scoreboard ? (
+    <>
+      {team('home')}
+      <View style={s.bugSep} />
+      {team('away')}
+    </>
+  ) : null;
+  // Em pé (estreito): tempo embaixo dos times, para não esbarrar no CORTAR.
+  if (p.stacked && teams && clock) {
+    return (
+      <View style={{ gap: 4, alignSelf: 'flex-start' }}>
+        <View style={s.bug}>{teams}</View>
+        <View style={[s.bug, { alignSelf: 'flex-start' }]}>{clock}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={s.bug}>
+      {teams}
+      {clock}
     </View>
   );
 }
@@ -1281,8 +1330,8 @@ const s = StyleSheet.create({
     backgroundColor: colors.rec,
   },
   square: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 4,
     backgroundColor: BAR,
     alignItems: 'center',
@@ -1424,10 +1473,10 @@ const s = StyleSheet.create({
   tagRow: { flexDirection: 'row', gap: 6 },
   tag: {
     backgroundColor: BAR,
-    minWidth: 88,
+    minWidth: 72,
     height: 40,
     borderRadius: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -1579,6 +1628,9 @@ const s = StyleSheet.create({
   pausedShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%', backgroundColor: 'rgba(0,0,0,0.45)' },
   pausedTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, includeFontPadding: false },
   pausedSub: { color: 'rgba(255,255,255,0.85)', fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.5 },
+  countdown: { backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  countNum: { color: colors.accent, fontFamily: fonts.display, fontSize: 160, includeFontPadding: false },
+  countText: { color: '#fff', fontFamily: fonts.heading, fontSize: 20, letterSpacing: 2 },
   introSection: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   introHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16 },
   pausedHint: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, textAlign: 'center', marginTop: 10 },

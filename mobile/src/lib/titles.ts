@@ -7,6 +7,16 @@ const TAG_LABEL: Record<string, string> = {
   cartao: 'Cartão',
   ponto: 'Ponto',
   cesta: 'Cesta',
+  bloqueio: 'Bloqueio',
+  recepcao: 'Recepção',
+  ataque: 'Ataque',
+  saque: 'Saque',
+  tres: 'Bola de 3',
+  toco: 'Toco',
+  assistencia: 'Assistência',
+  smash: 'Smash',
+  voleio: 'Voleio',
+  contra_ataque: 'Contra-ataque',
 };
 
 export function autoClipTitle(t: {

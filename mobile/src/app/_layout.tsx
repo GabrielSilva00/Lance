@@ -10,7 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../state/session';
-import { colors, fonts } from '../theme';
+import { colors, fonts, themeMode } from '../theme';
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -26,7 +26,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <StatusBar style="light" />
+        <StatusBar style={themeMode === 'light' ? 'dark' : 'light'} />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.bg },
@@ -40,6 +40,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="login" options={{ headerShown: false }} />
           <Stack.Screen name="game/new" options={{ title: 'NOVO JOGO' }} />
+          <Stack.Screen name="game/[id]/index" options={{ title: 'JOGO' }} />
           <Stack.Screen name="game/[id]/record" options={{ headerShown: false, animation: 'fade' }} />
           <Stack.Screen name="channel" options={{ title: 'CORTES' }} />
           <Stack.Screen name="clip/[id]" options={{ title: 'CORTE' }} />
@@ -50,6 +51,7 @@ export default function RootLayout() {
           <Stack.Screen name="help" options={{ title: 'COMO USAR' }} />
           <Stack.Screen name="find-player" options={{ title: 'ACHAR JOGADOR' }} />
           <Stack.Screen name="settings" options={{ title: 'AJUSTES DA GRAVAÇÃO' }} />
+          <Stack.Screen name="profile" options={{ title: 'PERFIL' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

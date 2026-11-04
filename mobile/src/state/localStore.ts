@@ -79,7 +79,7 @@ export const localStore = {
   async clip(id: string): Promise<Clip | null> {
     return (await load()).clips.find((c) => c.id === id) ?? null;
   },
-  async addClip(input: { gameId: string; uri: string; title: string; tag?: string; seconds: number; tappedAtMs: number }): Promise<Clip> {
+  async addClip(input: { gameId: string; uri: string; title: string; tag?: string; seconds: number; tappedAtMs: number; thumbUri?: string | null }): Promise<Clip> {
     const d = await load();
     const c: Clip = {
       id: newLocalId('corte'),
@@ -95,14 +95,14 @@ export const localStore = {
       pageUrl: '',
       downloadUrl: input.uri,
       videoUrl: input.uri,
-      thumbUrl: null,
+      thumbUrl: input.thumbUri ?? null,
       error: null,
     };
     d.clips.push(c);
     await save();
     return c;
   },
-  async updateClip(id: string, patch: { title?: string; tags?: string[] }): Promise<Clip> {
+  async updateClip(id: string, patch: { title?: string; tags?: string[]; thumbUrl?: string | null }): Promise<Clip> {
     const d = await load();
     const c = d.clips.find((x) => x.id === id);
     if (!c) throw new Error('corte não encontrado');

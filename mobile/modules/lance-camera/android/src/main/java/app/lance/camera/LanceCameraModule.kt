@@ -85,6 +85,12 @@ class LanceCameraModule : Module() {
       mapOf("uri" to outputUri, "bytes" to out.length())
     }
 
+    // Miniatura de um vídeo (atMs < 0 = perto do fim, onde costuma estar o lance).
+    AsyncFunction("thumbnail") { videoUri: String, outputUri: String, atMs: Double ->
+      val ok = Thumbnails.make(fileFromUri(videoUri), fileFromUri(outputUri), atMs.toLong())
+      if (ok) outputUri else null
+    }
+
     AsyncFunction("deleteFiles") { uris: List<String> ->
       uris.forEach { fileFromUri(it).delete() }
     }
@@ -126,6 +132,11 @@ class LanceCameraModule : Module() {
         audio = opts["audio"] as? String ?: "silence",
         audioUri = opts["audioUri"] as? String,
       ) { warning -> promise.resolve(warning) }
+    }
+
+    Function("setMicMuted") { muted: Boolean ->
+      CameraRegistry.micMuted = muted
+      CameraRegistry.session?.setMicMuted(muted)
     }
 
     // Comando de voz "Corta!" (Android 13+).

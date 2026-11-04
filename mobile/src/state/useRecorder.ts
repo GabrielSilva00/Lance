@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { api, ApiError, isOffline, type Clip, type DisplaySettings, type Game } from '../api/client';
 import { autoClipTitle } from '../lib/titles';
+import { clipThumb } from './gameMedia';
 import { localStore } from './localStore';
 import { syncClock } from '../lib/clock';
 import { PROFILES, recommend, type Recommendation, type ThermalState } from '../lib/health';
@@ -306,7 +307,9 @@ export function useRecorder(
       if (isOffline() && localUri) {
         const elapsed = elapsedAt(score, tapAtDeviceMs);
         const minute = opts.display.clock && (score.clockRunning || elapsed > 0) ? Math.floor(elapsed / 60_000) + 1 : null;
+        const thumbUri = await clipThumb(localUri);
         const clip = await localStore.addClip({
+          thumbUri,
           gameId: game.id,
           uri: localUri,
           title: autoClipTitle({

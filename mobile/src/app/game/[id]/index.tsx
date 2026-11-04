@@ -1,0 +1,200 @@
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { api, formatBRL, type Clip, type Game, type MyPlan } from '../../../api/client';
+import { Button, Icon, Screen, styles } from '../../../components/ui';
+import { startCheckout } from '../../../state/checkout';
+import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, saveToGallery } from '../../../state/gameMedia';
+import { colors, fonts } from '../../../theme';
+
+type Tab = 'full' | 'best';
+
+/** Página do jogo: o jogo inteiro e os melhores momentos (só os cortes), mais a lista de cortes. */
+export default function GamePage() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [game, setGame] = useState<Game | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [plan, setPlan] = useState<MyPlan | null>(null);
+  const [tab, setTab] = useState<Tab>('best');
+  const [best, setBest] = useState<string | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [hasFull, setHasFull] = useState(() => hasFullVideo(id));
+
+  useFocusEffect(
+    useCallback(() => {
+      api.myGames().then((r) => setGame(r.games.find((g) => g.id === id) ?? null)).catch(() => {});
+      api
+        .gameClips(id)
+        .then((r) => setClips(r.clips))
+        .catch(() => {});
+      api.myPlan().then(setPlan).catch(() => {});
+      setHasFull(hasFullVideo(id));
+      const h = highlightsFile(id);
+      if (h.exists) setBest(h.uri);
+    }, [id]),
+  );
+
+  // abre no jogo inteiro quando não há cortes
+  useEffect(() => {
+    if (clips.length === 0 && hasFull) setTab('full');
+  }, [clips.length, hasFull]);
+
+  const source = tab === 'full' ? (hasFull ? fullVideoFile(id).uri : null) : best;
+  const player = useVideoPlayer(source, (p) => {
+    p.loop = false;
+  });
+
+  const makeBest = async () => {
+    setBuilding(true);
+    try {
+      setBest(await buildHighlights(id, clips));
+    } catch (e) {
+      Alert.alert('Não deu para montar os melhores momentos', (e as Error).message);
+    } finally {
+      setBuilding(false);
+    }
+  };
+
+  const fullAllowed = (game?.pass ?? false) || (plan?.limits.fullVideo ?? false);
+  const toGallery = async () => {
+    if (!source) return;
+    if (tab === 'full' && !fullAllowed) {
+      Alert.alert('Jogo inteiro na galeria', 'Salvar o vídeo completo na galeria é do Pro. No app ele fica sempre guardado.', [
+        { text: 'Agora não', style: 'cancel' },
+        { text: `Este jogo (${formatBRL(490)})`, onPress: () => void startCheckout('game_pass', id) },
+        { text: 'Ver planos', onPress: () => router.push('/plans') },
+      ]);
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveToGallery(source);
+      Alert.alert('Salvo', 'O vídeo está na galeria, no álbum "Lance".');
+    } catch (e) {
+      Alert.alert('Não deu para salvar', (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeVideos = () =>
+    Alert.alert('Apagar o vídeo do jogo?', 'Libera espaço no celular. Os cortes continuam salvos.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Apagar',
+        style: 'destructive',
+        onPress: () => {
+          deleteGameVideos(id);
+          setHasFull(false);
+          setBest(null);
+        },
+      },
+    ]);
+
+  const title = game ? `${game.homeTeam.name} x ${game.awayTeam.name}` : 'Jogo';
+  const live = game?.status !== 'ended';
+
+  return (
+    <Screen scroll>
+      <Stack.Screen options={{ title: title.toUpperCase() }} />
+      {game && (
+        <View style={s.scoreRow}>
+          <Text style={s.team} numberOfLines={1}>
+            {game.homeTeam.name}
+          </Text>
+          <Text style={s.score}>
+            {game.scoreboard.home}
+            <Text style={{ color: colors.faint }}> x </Text>
+            {game.scoreboard.away}
+          </Text>
+          <Text style={[s.team, { textAlign: 'right' }]} numberOfLines={1}>
+            {game.awayTeam.name}
+          </Text>
+        </View>
+      )}
+
+      <View style={s.tabs}>
+        {(
+          [
+            ['best', `Melhores momentos (${clips.length})`],
+            ['full', 'Jogo inteiro'],
+          ] as const
+        ).map(([k, label]) => (
+          <Pressable key={k} onPress={() => setTab(k)} style={[s.tab, tab === k && s.tabOn]}>
+            <Text style={[s.tabText, tab === k && { color: colors.accentInk }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={s.player}>
+        {source ? (
+          <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit="contain" />
+        ) : tab === 'best' ? (
+          <View style={s.empty}>
+            {clips.length === 0 ? (
+              <Text style={s.emptyText}>Sem cortes neste jogo.</Text>
+            ) : building ? (
+              <>
+                <ActivityIndicator color={colors.accent} />
+                <Text style={s.emptyText}>Juntando {clips.length} lances…</Text>
+              </>
+            ) : (
+              <Button title={`Montar com ${clips.length} lances`} icon="film-outline" onPress={makeBest} />
+            )}
+          </View>
+        ) : (
+          <View style={s.empty}>
+            <Icon name="videocam-off-outline" size={28} color={colors.muted} />
+            <Text style={s.emptyText}>{live ? 'O vídeo do jogo inteiro fica pronto quando você encerrar a gravação.' : 'O vídeo inteiro deste jogo não está neste celular.'}</Text>
+          </View>
+        )}
+      </View>
+
+      {source && (
+        <View style={[styles.row, { gap: 8, marginTop: 10 }]}>
+          <Button title="Compartilhar" icon="share-social-outline" style={{ flex: 1 }} onPress={() => void Sharing.shareAsync(source, { mimeType: 'video/mp4' })} />
+          <Button title={tab === 'full' && !fullAllowed ? 'Galeria (Pro)' : 'Galeria'} icon="images-outline" variant="ghost" style={{ flex: 1 }} loading={busy} onPress={toGallery} />
+        </View>
+      )}
+      {tab === 'best' && best && clips.length > 0 && <Button title="Montar de novo com todos os cortes" variant="text" onPress={makeBest} loading={building} />}
+      {live && game && <Button title="Continuar gravando" icon="videocam" variant="soft" onPress={() => router.push(`/game/${id}/record`)} style={{ marginTop: 8 }} />}
+
+      {clips.length > 0 && (
+        <>
+          <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 8 }]}>Cortes</Text>
+          {clips.map((c) => (
+            <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.7 }]}>
+              {c.thumbUrl ? <Image source={{ uri: c.thumbUrl }} style={s.thumb} /> : <View style={[s.thumb, s.noThumb]}><Icon name="play" size={16} color={colors.accent} /></View>}
+              <Text style={s.clipTitle} numberOfLines={2}>
+                {c.title}
+              </Text>
+              <Icon name="chevron-forward" size={18} color={colors.faint} />
+            </Pressable>
+          ))}
+        </>
+      )}
+
+      {(hasFull || best) && <Button title="Apagar vídeo do jogo (libera espaço)" icon="trash-outline" variant="text" onPress={removeVideos} style={{ marginTop: 16 }} />}
+    </Screen>
+  );
+}
+
+const s = StyleSheet.create({
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  team: { flex: 1, color: colors.fg, fontFamily: fonts.heading, fontSize: 18, textTransform: 'uppercase' },
+  score: { color: colors.fg, fontFamily: fonts.display, fontSize: 34, includeFontPadding: false },
+  tabs: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  tab: { flex: 1, height: 42, borderRadius: 4, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tabText: { color: colors.muted, fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.5, textTransform: 'uppercase' },
+  player: { width: '100%', aspectRatio: 16 / 9, borderRadius: 6, overflow: 'hidden', backgroundColor: '#000' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16 },
+  emptyText: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, textAlign: 'center' },
+  clip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  thumb: { width: 96, aspectRatio: 16 / 9, borderRadius: 4, backgroundColor: '#000' },
+  noThumb: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  clipTitle: { flex: 1, color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 14 },
+});
