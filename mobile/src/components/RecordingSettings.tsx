@@ -87,7 +87,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
       <TextInput value={title} onChangeText={setTitle} onBlur={() => set({})} maxLength={30} placeholder="Intervalo" placeholderTextColor={colors.faint} style={st.input} />
       <Text style={st.label}>TEXTO MENOR</Text>
       <TextInput value={subtitle} onChangeText={setSubtitle} onBlur={() => set({})} maxLength={60} placeholder="vazio = placar do jogo" placeholderTextColor={colors.faint} style={st.input} />
-      <Text style={[st.label, { marginTop: 18 }]}>SOM DURANTE A PAUSA</Text>
+      <Text style={[st.label, { marginTop: 18 }]}>SOM</Text>
       <View style={[st.inline, { flexWrap: 'wrap' }]}>
         {audioOpt('silence', 'Silêncio')}
         {audioOpt('mic', 'Som ambiente')}

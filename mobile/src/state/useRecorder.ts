@@ -271,11 +271,20 @@ export function useRecorder(
       if (!live) {
         // Sem live: o corte sai do buffer do próprio aparelho. Primeiro fecha o
         // pedaço em gravação, que contém o lance que acabou de acontecer.
-        const flushed = await LanceCamera.flushSegment().catch(() => null);
+        // Fecha o pedaço atual; se a câmera não estiver mandando imagem, não espera para sempre.
+        const flushed = await Promise.race([
+          LanceCamera.flushSegment().catch(() => null),
+          new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+        ]);
         if (flushed) ring.current.add(flushed);
         const cover = ring.current.coverLast(seconds, tapAtDeviceMs + 1000);
         if (!cover) {
-          patchRecent(clientTapId, { state: 'erro', error: o?.agoMs ? 'a gravação ainda não chegava nesse momento' : 'ainda não há gravação suficiente' });
+          patchRecent(clientTapId, { state: 'erro', error: o?.agoMs
+              ? 'A gravação ainda não chegava nesse momento.'
+              : ring.current.bufferedMs === 0
+                ? 'Nada gravado ainda: a câmera não está gravando. Confira o aviso no topo da tela.'
+                : 'Ainda não há gravação suficiente. Espere alguns segundos.',
+          });
           return;
         }
         const release = ring.current.pin(cover.segments);

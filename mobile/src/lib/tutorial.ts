@@ -99,6 +99,15 @@ export const TUTORIAL: TutorialStep[] = [
     toggleLabel: 'Botão de volume e controle cortam',
   },
   {
+    id: 'abertura',
+    name: 'Já vamos começar',
+    title: 'Abra a câmera sem pressa.',
+    text: 'Ao abrir a câmera, quem assiste a live vê a tela "Já vamos começar" (sua imagem e música). Nesse tempo você arruma o celular, escolhe os botões, a tela de pausa e os escudos. Quando estiver pronto, toque em COMEÇAR O JOGO.',
+    tips: ['O vídeo do jogo só começa a gravar no COMEÇAR.', 'Dá para preparar tudo antes em Ajustes da gravação.'],
+    visual: 'pause',
+    essential: true,
+  },
+  {
     id: 'pausa',
     name: 'Pausar',
     title: 'Intervalo? Pause.',

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ButtonsEditor, PauseEditor, PausePreview, type ButtonPrefs } from '../components/RecordingSettings';
-import { Icon, Screen, Section, styles } from '../components/ui';
-import { DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../state/pause';
+import { Icon, Screen, Section, styles, ToggleRow } from '../components/ui';
+import { DEFAULT_INTRO, DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../state/prefs';
 import { listLogos, pickLogo, removeLogo } from '../state/teamLogos';
 import { colors, fonts } from '../theme';
@@ -14,12 +14,18 @@ import { colors, fonts } from '../theme';
 export default function RecordingSettingsScreen() {
   const [buttons, setButtons] = useState<ButtonPrefs>(DEFAULT_PREFS);
   const [pause, setPause] = useState<PauseSettings>(DEFAULT_PAUSE);
+  const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
+  const [showIntro, setShowIntro] = useState(true);
   const [logos, setLogos] = useState(() => listLogos());
   const [team, setTeam] = useState('');
 
   useEffect(() => {
-    void loadPrefs().then((p) => setButtons({ showTags: p.showTags, showMissed: p.showMissed, voiceCut: p.voiceCut, volumeCut: p.volumeCut }));
+    void loadPrefs().then((p) => {
+      setButtons({ showTags: p.showTags, showMissed: p.showMissed, voiceCut: p.voiceCut, volumeCut: p.volumeCut });
+      setShowIntro(p.showIntro);
+    });
     void loadPause().then(setPause);
+    void loadPause('intro').then(setIntro);
   }, []);
 
   const changeButtons = (b: Partial<ButtonPrefs>) => {
@@ -51,6 +57,31 @@ export default function RecordingSettingsScreen() {
   return (
     <Screen scroll>
       <Text style={styles.muted}>Ajuste antes de começar. Tudo fica salvo para os próximos jogos e dá para mudar durante a gravação em Ajustes.</Text>
+
+      <Section title="Antes de começar" hint="Ao abrir a câmera, quem assiste a live vê esta tela até você tocar em COMEÇAR O JOGO. Enquanto isso você ajusta tudo.">
+        <ToggleRow
+          title='Mostrar "Já vamos começar"'
+          hint="O vídeo do jogo só começa a gravar no COMEÇAR"
+          value={showIntro}
+          onChange={(v) => {
+            setShowIntro(v);
+            void savePrefs({ showIntro: v });
+          }}
+        />
+        {showIntro && (
+          <>
+            <View style={{ height: 12 }} />
+            <PausePreview pause={intro} fallbackSubtitle="Casa x Visitante" />
+            <PauseEditor
+              pause={intro}
+              onChange={(p) => {
+                setIntro(p);
+                void savePause(p, 'intro');
+              }}
+            />
+          </>
+        )}
+      </Section>
 
       <Section title="Botões na tela de gravação" hint="CORTAR, placar, pausar e encerrar ficam sempre.">
         <ButtonsEditor value={buttons} onChange={changeButtons} />

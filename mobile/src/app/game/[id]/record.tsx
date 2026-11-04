@@ -14,8 +14,8 @@ import { isSimulated, LanceCamera } from '../../../native/LanceCamera';
 import { offerUpgrade, startCheckout } from '../../../state/checkout';
 import { deleteRecording, saveFullRecording } from '../../../state/fullRecording';
 import { loadTarget, PLATFORMS, saveTarget, streamUrl, targetReady, type LivePlatform, type LiveTarget } from '../../../state/liveTargets';
-import { PauseEditor } from '../../../components/RecordingSettings';
-import { DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../../../state/pause';
+import { ButtonsEditor, PauseEditor, PausePreview } from '../../../components/RecordingSettings';
+import { DEFAULT_INTRO, DEFAULT_PAUSE, loadPause, savePause, type PauseSettings } from '../../../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs, type RecorderPrefs } from '../../../state/prefs';
 import { useSession } from '../../../state/session';
 import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
@@ -128,6 +128,7 @@ function Recorder({ game }: { game: Game }) {
         volumeCut: p.volumeCut,
       });
       setHintSeen(p.extrasHintSeen);
+      setPhase(p.showIntro ? 'intro' : 'game');
       setPlatform(p.livePlatform);
       setTarget(await loadTarget(p.livePlatform));
     });
@@ -260,6 +261,45 @@ function Recorder({ game }: { game: Game }) {
     setPause(p);
     void savePause(p);
     if (pausedAt != null) void applyPause(true, p); // já pausado: atualiza a tela na hora
+  };
+
+  // ---------- abertura: "Já vamos começar" até tocar em COMEÇAR ----------
+  const [phase, setPhase] = useState<'loading' | 'intro' | 'game'>('loading');
+  const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
+  const [introBusy, setIntroBusy] = useState(false);
+  const introShown = useRef(false);
+  useEffect(() => {
+    void loadPause('intro').then(setIntro);
+  }, []);
+  const matchLine = `${game.homeTeam.name} x ${game.awayTeam.name}`;
+  const showIntro = async (p: PauseSettings) => {
+    const warning = await LanceCamera.setPause({ paused: true, imageUri: p.imageUri, title: p.title, subtitle: p.subtitle || matchLine, audio: p.audio, audioUri: p.audioUri }).catch(
+      (e: Error) => e.message,
+    );
+    if (warning) toast.show(warning, 'error');
+  };
+  // assim que a câmera começa, quem assiste já vê a abertura (e o vídeo do jogo ainda não grava)
+  useEffect(() => {
+    if (phase !== 'intro' || r.recordingSince == null || introShown.current) return;
+    introShown.current = true;
+    void showIntro(intro);
+  }, [phase, r.recordingSince]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeIntro = (p: PauseSettings) => {
+    setIntro(p);
+    void savePause(p, 'intro');
+    if (phase === 'intro' && introShown.current) void showIntro(p);
+  };
+  const startMatch = async () => {
+    setIntroBusy(true);
+    try {
+      if (introShown.current) await LanceCamera.setPause({ paused: false, audio: 'silence' });
+      setPhase('game');
+      toast.show('Começou! Quem assiste já vê a câmera.', 'ok');
+    } catch (e) {
+      toast.show((e as Error).message, 'error');
+    } finally {
+      setIntroBusy(false);
+    }
   };
 
   const live = r.liveState === 'live';
@@ -574,6 +614,27 @@ function Recorder({ game }: { game: Game }) {
         onClose={() => setLiveSheet(false)}
         onStart={goLive}
       />
+
+      {phase === 'intro' && (
+        <IntroOverlay
+          intro={intro}
+          onIntro={changeIntro}
+          pause={pause}
+          onPause={changePause}
+          buttons={buttons}
+          onButtons={changeButtons}
+          matchLine={matchLine}
+          ready={r.recordingSince != null}
+          cameraError={r.cameraError}
+          busy={introBusy}
+          onStart={() => void startMatch()}
+          live={streaming && LanceCamera.supportsLive ? <LivePill state={r.liveState} platform={PLATFORMS[platform].name} supported onPress={toggleLive} /> : null}
+          logos={logos}
+          homeName={game.homeTeam.name}
+          awayName={game.awayTeam.name}
+          onLogo={(side) => void changeLogo(side)}
+        />
+      )}
 
       {pausedAt != null && (
         <PausedOverlay
@@ -981,6 +1042,78 @@ function MissedSheet(p: { open: boolean; recordedMs: number; seconds: number; on
         </View>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * Abertura: enquanto quem assiste vê "Já vamos começar", quem grava ajusta
+ * a abertura, os botões, a pausa e os escudos, e toca em COMEÇAR O JOGO.
+ */
+function IntroOverlay(p: {
+  intro: PauseSettings;
+  onIntro: (p: PauseSettings) => void;
+  pause: PauseSettings;
+  onPause: (p: PauseSettings) => void;
+  buttons: Buttons;
+  onButtons: (b: Partial<Buttons>) => void;
+  matchLine: string;
+  ready: boolean;
+  cameraError: string | null;
+  busy: boolean;
+  onStart: () => void;
+  live: React.ReactNode;
+  logos: { home: string | null; away: string | null };
+  homeName: string;
+  awayName: string;
+  onLogo: (side: 'home' | 'away') => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const [open, setOpen] = useState<'intro' | 'buttons' | 'pause' | 'logos' | null>('intro');
+  const previewW = Math.min(win.width - 40, win.height * 0.32 * (16 / 9));
+  const section = (key: NonNullable<typeof open>, title: string, body: React.ReactNode) => (
+    <View style={s.introSection}>
+      <Pressable onPress={() => setOpen(open === key ? null : key)} style={s.introHead}>
+        <Text style={s.sheetTitle}>{title}</Text>
+        <Icon name={open === key ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+      </Pressable>
+      {open === key && body}
+    </View>
+  );
+  const logoBtn = (side: 'home' | 'away', name: string) => (
+    <Pressable key={side} onPress={() => p.onLogo(side)} style={s.liveRow}>
+      <View style={[s.row, { flex: 1 }]}>
+        {p.logos[side] ? <Image source={{ uri: p.logos[side]! }} style={s.bugLogo} /> : <Icon name="shield-outline" size={22} color={colors.muted} />}
+        <Text style={s.liveRowText} numberOfLines={1}>
+          {name}
+        </Text>
+      </View>
+      <Text style={[s.liveRowText, { color: colors.accent }]}>{p.logos[side] ? 'TROCAR' : 'ESCUDO'}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={[StyleSheet.absoluteFill, s.paused, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 10 }]}>
+          <View style={[s.badge, { backgroundColor: colors.accent }]}>
+            <Text style={[s.badgeText, { color: colors.accentInk }]}>ANTES DO JOGO</Text>
+          </View>
+          {p.live}
+        </View>
+        <PausePreview pause={p.intro} fallbackSubtitle={p.matchLine} width={previewW} />
+        <Text style={s.pausedHint}>
+          {p.cameraError ? p.cameraError : p.ready ? 'Quem assiste vê esta tela. O vídeo do jogo começa quando você tocar em COMEÇAR.' : 'Abrindo a câmera…'}
+        </Text>
+        {section('intro', 'TELA DE ABERTURA', <PauseEditor pause={p.intro} onChange={p.onIntro} />)}
+        {section('buttons', 'BOTÕES NA TELA', <ButtonsEditor value={p.buttons} onChange={p.onButtons} />)}
+        {section('pause', 'TELA DE PAUSA', <PauseEditor pause={p.pause} onChange={p.onPause} />)}
+        {section('logos', 'ESCUDOS', [logoBtn('home', p.homeName), logoBtn('away', p.awayName)])}
+      </ScrollView>
+      <Pressable onPress={p.onStart} disabled={p.busy} style={({ pressed }) => [s.resume, pressed && s.pressed]}>
+        {p.busy ? <ActivityIndicator color={colors.accentInk} /> : <Icon name="play" size={22} color={colors.accentInk} />}
+        <Text style={s.resumeText}>COMEÇAR O JOGO</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -1445,6 +1578,8 @@ const s = StyleSheet.create({
   pausedShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%', backgroundColor: 'rgba(0,0,0,0.45)' },
   pausedTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 30, includeFontPadding: false },
   pausedSub: { color: 'rgba(255,255,255,0.85)', fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.5 },
+  introSection: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  introHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16 },
   pausedHint: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, textAlign: 'center', marginTop: 10 },
   resume: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accent, borderRadius: 6, minHeight: 64 },
   resumeText: { color: colors.accentInk, fontFamily: fonts.heading, fontSize: 24, letterSpacing: 1.6 },

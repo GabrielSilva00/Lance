@@ -17,6 +17,8 @@ export interface RecorderPrefs {
   /** Botões opcionais na tela de gravação (o essencial sempre aparece). */
   showTags: boolean;
   showMissed: boolean;
+  /** Ao abrir a câmera, a live mostra "Já vamos começar" até tocar em COMEÇAR. */
+  showIntro: boolean;
   /** Já viu o aviso "dá para ligar mais botões em Ajustes". */
   extrasHintSeen: boolean;
 }
@@ -34,6 +36,7 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   showTags: false,
   showMissed: false,
   extrasHintSeen: false,
+  showIntro: true,
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {

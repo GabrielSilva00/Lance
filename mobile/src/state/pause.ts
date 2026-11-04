@@ -27,7 +27,20 @@ export const DEFAULT_PAUSE: PauseSettings = {
   audioName: null,
 };
 
-const KEY = 'lance.pause';
+/** Tela de pausa (intervalo) ou de abertura ("Já vamos começar"). */
+export type ScreenKind = 'pause' | 'intro';
+
+export const DEFAULT_INTRO: PauseSettings = {
+  title: 'Já vamos começar',
+  subtitle: '',
+  imageUri: null,
+  audio: 'silence',
+  audioUri: null,
+  audioName: null,
+};
+
+const KEYS: Record<ScreenKind, string> = { pause: 'lance.pause', intro: 'lance.intro' };
+const DEFAULTS: Record<ScreenKind, PauseSettings> = { pause: DEFAULT_PAUSE, intro: DEFAULT_INTRO };
 
 const dir = () => {
   const d = new Directory(Paths.document, 'pausa');
@@ -35,21 +48,22 @@ const dir = () => {
   return d;
 };
 
-export async function loadPause(): Promise<PauseSettings> {
+export async function loadPause(kind: ScreenKind = 'pause'): Promise<PauseSettings> {
+  const def = DEFAULTS[kind];
   try {
-    const raw = await SecureStore.getItemAsync(KEY);
-    const p = raw ? { ...DEFAULT_PAUSE, ...(JSON.parse(raw) as Partial<PauseSettings>) } : DEFAULT_PAUSE;
+    const raw = await SecureStore.getItemAsync(KEYS[kind]);
+    const p = raw ? { ...def, ...(JSON.parse(raw) as Partial<PauseSettings>) } : { ...def };
     // arquivo apagado? volta ao padrão
     if (p.imageUri && !new File(p.imageUri).exists) p.imageUri = null;
     if (p.audioUri && !new File(p.audioUri).exists) Object.assign(p, { audioUri: null, audioName: null, audio: p.audio === 'file' ? 'silence' : p.audio });
     return p;
   } catch {
-    return DEFAULT_PAUSE;
+    return def;
   }
 }
 
-export async function savePause(p: PauseSettings): Promise<void> {
-  await SecureStore.setItemAsync(KEY, JSON.stringify(p)).catch(() => {});
+export async function savePause(p: PauseSettings, kind: ScreenKind = 'pause'): Promise<void> {
+  await SecureStore.setItemAsync(KEYS[kind], JSON.stringify(p)).catch(() => {});
 }
 
 function copyIn(uri: string, name: string): string {
