@@ -4,8 +4,9 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type Clip, type Game, type MyPlan } from '../api/client';
 import { Avatar, Icon, Wordmark, type IconName } from '../components/ui';
+import { StartSheet } from '../components/StartSheet';
 import { offerUpgrade } from '../state/checkout';
-import { DEFAULT_PREFS, isOnboarded, loadPrefs, type RecorderPrefs } from '../state/prefs';
+import { DEFAULT_PREFS, isOnboarded, loadPrefs, savePrefs, type RecorderPrefs } from '../state/prefs';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
@@ -32,6 +33,7 @@ export default function Home() {
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [prefs, setPrefs] = useState<RecorderPrefs>(DEFAULT_PREFS);
   const [busy, setBusy] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
 
   // Primeiro acesso: passo a passo de cada botão antes de gravar.
   useEffect(() => {
@@ -41,9 +43,19 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       if (!user) return;
-      api.myGames().then((r) => setGames(r.games)).catch(() => {});
-      api.myPlan().then(setPlan).catch(() => {});
-      if (channel) api.channel(channel.handle).then((r) => setClips(r.clips)).catch(() => {});
+      api
+        .myGames()
+        .then((r) => setGames(r.games))
+        .catch(() => {});
+      api
+        .myPlan()
+        .then(setPlan)
+        .catch(() => {});
+      if (channel)
+        api
+          .channel(channel.handle)
+          .then((r) => setClips(r.clips))
+          .catch(() => {});
       void loadPrefs().then(setPrefs);
     }, [user, channel]),
   );
@@ -51,19 +63,21 @@ export default function Home() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   if (!user) return <Redirect href="/login" />;
 
-  // Um toque e já está gravando, com as últimas escolhas.
-  const quickStart = async () => {
+  // Gravar: pergunta só os times (nome e escudo); o resto vem das configurações fixas.
+  const quickStart = async (home: string, away: string) => {
     setBusy(true);
     try {
+      void savePrefs({ lastHome: home, lastAway: away });
       const g = await api.createGame({
         sport: prefs.sport,
-        homeTeam: { name: 'Casa' },
-        awayTeam: { name: 'Visitante' },
+        homeTeam: { name: home },
+        awayTeam: { name: away },
         visibility: offline ? 'private' : 'public',
         orientation: prefs.orientation,
         display: prefs.display,
         mode: 'record',
       });
+      setStartOpen(false);
       router.push(`/game/${g.id}/record`);
     } catch (e) {
       if (!offerUpgrade(e)) Alert.alert('Sem conexão', (e as Error).message);
@@ -82,10 +96,22 @@ export default function Home() {
         style: 'destructive',
         onPress: async () => {
           setGames((gs) => gs.filter((g) => !ids.includes(g.id)));
-          const failed = (await Promise.all(ids.map((id) => api.updateGame(id, { hidden: true }).then(() => false, () => true)))).some(Boolean);
+          const failed = (
+            await Promise.all(
+              ids.map((id) =>
+                api.updateGame(id, { hidden: true }).then(
+                  () => false,
+                  () => true,
+                ),
+              ),
+            )
+          ).some(Boolean);
           if (failed) {
             Alert.alert('Não deu para tirar todos', 'Confira a conexão e tente de novo.');
-            api.myGames().then((r) => setGames(r.games)).catch(() => {});
+            api
+              .myGames()
+              .then((r) => setGames(r.games))
+              .catch(() => {});
           }
         },
       },
@@ -93,17 +119,26 @@ export default function Home() {
   };
 
   return (
-    <HomeView
-      onHide={hideGames}
-      name={user.displayName}
-      offline={offline}
-      games={games}
-      clips={clips}
-      plan={plan}
-      prefs={prefs}
-      busy={busy}
-      onRecord={quickStart}
-    />
+    <>
+      <StartSheet
+        open={startOpen}
+        busy={busy}
+        initial={{ home: prefs.lastHome ?? '', away: prefs.lastAway ?? '' }}
+        onClose={() => setStartOpen(false)}
+        onStart={(h, a) => void quickStart(h, a)}
+      />
+      <HomeView
+        onHide={hideGames}
+        name={user.displayName}
+        offline={offline}
+        games={games}
+        clips={clips}
+        plan={plan}
+        prefs={prefs}
+        busy={busy}
+        onRecord={() => setStartOpen(true)}
+      />
+    </>
   );
 }
 
@@ -123,11 +158,7 @@ export function HomeView(p: {
   const first = p.name.trim().split(/\s+/)[0] ?? '';
   const downloads = p.clips.reduce((n, c) => n + c.downloads, 0);
   const freeLeft = !p.offline && p.plan?.plan === 'free' && p.plan.limits.gamesPerMonth != null ? p.plan.limits.gamesPerMonth - p.plan.usage.gamesThisMonth : null;
-  const chips = [
-    SPORT[p.prefs.sport] ?? p.prefs.sport,
-    p.prefs.orientation === 'portrait' ? 'Em pé' : 'Deitado',
-    p.prefs.display.scoreboard ? 'Placar' : 'Sem placar',
-  ];
+  const chips = [SPORT[p.prefs.sport] ?? p.prefs.sport, p.prefs.orientation === 'portrait' ? 'Em pé' : 'Deitado', p.prefs.display.scoreboard ? 'Placar' : 'Sem placar'];
 
   return (
     <ScrollView style={s.root} contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
@@ -206,7 +237,13 @@ export function HomeView(p: {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
           {p.clips.slice(0, 10).map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.8 }]}>
-              {c.thumbUrl ? <Image source={{ uri: c.thumbUrl }} style={s.clipImg} /> : <View style={[s.clipImg, s.clipNoImg]}><Icon name="play" size={22} color={colors.accent} /></View>}
+              {c.thumbUrl ? (
+                <Image source={{ uri: c.thumbUrl }} style={s.clipImg} />
+              ) : (
+                <View style={[s.clipImg, s.clipNoImg]}>
+                  <Icon name="play" size={22} color={colors.accent} />
+                </View>
+              )}
               <View style={s.clipPlay}>
                 <Icon name="play" size={12} color={colors.accentInk} />
               </View>
@@ -231,9 +268,7 @@ export function HomeView(p: {
           </Pressable>
         </View>
       )}
-      {p.offline && (
-        <Text style={[s.pad, s.offline]}>MODO SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>
-      )}
+      {p.offline && <Text style={[s.pad, s.offline]}>MODO SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>}
 
       {/* jogos */}
       <SectionHead
@@ -305,11 +340,7 @@ function GameRow({ game, onHide }: { game: Game & { createdAt?: number }; onHide
   const live = game.status === 'live';
   const status = live ? (game.mode === 'live' ? 'AO VIVO' : 'GRAVANDO') : game.status === 'ended' ? 'ENCERRADO' : 'NOVO';
   return (
-    <Pressable
-      onPress={() => router.push(`/game/${game.id}/record`)}
-      onLongPress={onHide}
-      style={({ pressed }) => [s.game, pressed && { opacity: 0.6 }]}
-    >
+    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} onLongPress={onHide} style={({ pressed }) => [s.game, pressed && { opacity: 0.6 }]}>
       <View style={s.date}>
         <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
         <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
@@ -377,7 +408,16 @@ const s = StyleSheet.create({
   tileLabel: { color: colors.fg, fontFamily: fonts.heading, fontSize: 17, textTransform: 'uppercase' },
   tileSub: { color: colors.faint, fontFamily: fonts.body, fontSize: 12 },
 
-  stats: { flexDirection: 'row', marginTop: 10, marginHorizontal: 20, paddingHorizontal: 0, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  stats: {
+    flexDirection: 'row',
+    marginTop: 10,
+    marginHorizontal: 20,
+    paddingHorizontal: 0,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
   statNum: { color: colors.fg, fontFamily: fonts.display, fontSize: 30, includeFontPadding: false },
   statLabel: { color: colors.muted, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1.2 },
   statSep: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
@@ -390,7 +430,18 @@ const s = StyleSheet.create({
   clipImg: { width: 168, aspectRatio: 16 / 10, borderRadius: 6, backgroundColor: '#000' },
   clipNoImg: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   clipPlay: { position: 'absolute', left: 8, top: 8, width: 24, height: 24, borderRadius: 3, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  clipDur: { position: 'absolute', right: 8, top: 8, color: '#fff', backgroundColor: 'rgba(0,0,0,0.7)', fontFamily: fonts.heading, fontSize: 12, paddingHorizontal: 5, borderRadius: 3, overflow: 'hidden' },
+  clipDur: {
+    position: 'absolute',
+    right: 8,
+    top: 8,
+    color: '#fff',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    fontFamily: fonts.heading,
+    fontSize: 12,
+    paddingHorizontal: 5,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
   clipTitle: { color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, marginTop: 6 },
 
   empty: { alignItems: 'center', gap: 8, padding: 22, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line },

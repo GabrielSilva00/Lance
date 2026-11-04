@@ -19,6 +19,9 @@ export interface RecorderPrefs {
   showMissed: boolean;
   /** Ao abrir a câmera, a live mostra "Já vamos começar" até tocar em COMEÇAR. */
   showIntro: boolean;
+  /** Últimos times usados no "Gravar agora". */
+  lastHome?: string;
+  lastAway?: string;
   /** Já viu o aviso "dá para ligar mais botões em Ajustes". */
   extrasHintSeen: boolean;
 }

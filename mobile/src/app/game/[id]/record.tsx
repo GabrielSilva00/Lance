@@ -411,6 +411,29 @@ function Recorder({ game }: { game: Game }) {
   const now = Date.now();
   const warnings = [...(r.cameraError ? [r.cameraError] : []), ...(r.rec?.warnings ?? [])];
   const showBug = display.scoreboard || display.clock;
+  // Controles do placar ficam embaixo: no topo do vídeo já aparece o placar que quem assiste vê.
+  const bug = showBug ? (
+    <View style={{ alignSelf: 'flex-start' }} pointerEvents="box-none">
+      <ScoreBug
+              game={game}
+              display={display}
+              score={r.score}
+              now={now}
+              logos={logos}
+              onScore={score}
+              onClock={() => r.setScore((x) => toggleClock(x, Date.now()))}
+              onPeriod={() =>
+                Alert.alert(`Começar o ${r.score.period + 1}º tempo?`, 'O cronômetro volta a zero.', [
+                  { text: 'Cancelar', style: 'cancel' },
+                  {
+                    text: 'Próximo tempo',
+                    onPress: () => r.setScore((x) => nextPeriod(x, Date.now())),
+                  },
+                ])
+              }
+            />
+    </View>
+  ) : null;
   const cutSize = landscape ? 132 : 150;
 
   const tags = (vertical: boolean) =>
@@ -468,30 +491,6 @@ function Recorder({ game }: { game: Game }) {
           <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
         </View>
 
-        {/* placar compacto, estilo TV: toque no número = gol */}
-        {showBug && (
-          <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>
-            <ScoreBug
-              game={game}
-              display={display}
-              score={r.score}
-              now={now}
-              logos={logos}
-              onScore={score}
-              onClock={() => r.setScore((x) => toggleClock(x, Date.now()))}
-              onPeriod={() =>
-                Alert.alert(`Começar o ${r.score.period + 1}º tempo?`, 'O cronômetro volta a zero.', [
-                  { text: 'Cancelar', style: 'cancel' },
-                  {
-                    text: 'Próximo tempo',
-                    onPress: () => r.setScore((x) => nextPeriod(x, Date.now())),
-                  },
-                ])
-              }
-            />
-          </View>
-        )}
-
         <Toast msg={toast.msg} y={toast.y} />
 
         {warnings.length > 0 && (
@@ -537,12 +536,14 @@ function Recorder({ game }: { game: Game }) {
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         {landscape ? (
-          <View style={{ marginRight: cutSize + 24 + (buttons.showTags ? 100 : 0) }} pointerEvents="box-none">
+          <View style={{ marginRight: cutSize + 24 + (buttons.showTags ? 100 : 0), gap: 8 }} pointerEvents="box-none">
             <RecentStrip items={r.recent} />
+            {bug}
           </View>
         ) : (
           <View style={{ gap: 12 }} pointerEvents="box-none">
             <RecentStrip items={r.recent} />
+            {bug}
             <View style={{ alignItems: 'center' }}>
               <CutButton seconds={seconds} size={cutSize} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} />
             </View>

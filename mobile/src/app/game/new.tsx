@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { api, type DisplaySettings, type Game, type GameMode, type Orientation } from '../../api/client';
-import { Button, Choice, Field, Icon, Screen, Section, styles, ToggleRow } from '../../components/ui';
+import { Button, Choice, Field, Screen, Section, styles } from '../../components/ui';
+import { TeamLogo } from '../../components/TeamLogo';
 import { offerUpgrade } from '../../state/checkout';
 import { loadTarget, PLATFORMS, saveTarget, targetReady, type LivePlatform, type LiveTarget } from '../../state/liveTargets';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
 import { useSession } from '../../state/session';
-import { logoFor, pickLogo, removeLogo } from '../../state/teamLogos';
 import { colors, fonts } from '../../theme';
 
 const MODES = [
@@ -52,41 +52,6 @@ function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
         />
       ))}
     </View>
-  );
-}
-
-/** Escudo do time (lembrado pelo nome): aparece no placar da tela e do vídeo. */
-function TeamLogo(p: { name: string }) {
-  const name = p.name.trim();
-  const [uri, setUri] = useState<string | null>(null);
-  useEffect(() => setUri(name ? logoFor(name) : null), [name]);
-  const pick = async () => {
-    if (!name) {
-      Alert.alert('Nome do time', 'Escreva o nome do time antes de escolher o escudo.');
-      return;
-    }
-    if (uri) {
-      Alert.alert(`Escudo: ${name}`, undefined, [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Remover', style: 'destructive', onPress: () => (removeLogo(name), setUri(null)) },
-        { text: 'Trocar', onPress: () => void pickLogo(name).then((u) => u && setUri(u)) },
-      ]);
-      return;
-    }
-    const u = await pickLogo(name).catch((e: Error) => {
-      Alert.alert('Não deu para abrir a galeria', e.message);
-      return null;
-    });
-    if (u) setUri(u);
-  };
-  return (
-    <Pressable
-      onPress={pick}
-      accessibilityLabel={`Escudo de ${name || 'time'}`}
-      style={{ width: 52, height: 52, borderRadius: 6, borderWidth: 1, borderColor: uri ? colors.accent : colors.line, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginTop: 24 }}
-    >
-      {uri ? <Image source={{ uri }} style={{ width: 52, height: 52 }} /> : <Icon name="shield-outline" size={22} color={colors.muted} />}
-    </Pressable>
   );
 }
 
@@ -223,11 +188,6 @@ export default function NewGame() {
         <Choice options={FORMATS} value={orientation} onChange={setOrientation} />
       </Section>
 
-      <Section title="No vídeo">
-        <ToggleRow title="Placar" hint="Times e gols" value={display.scoreboard} onChange={(v) => setDisplay({ ...display, scoreboard: v })} />
-        <ToggleRow title="Tempo de jogo" hint="Cronômetro e período" value={display.clock} onChange={(v) => setDisplay({ ...display, clock: v })} />
-      </Section>
-
       {!offline && (
         <Section title="Quem assiste no Lance">
           <Choice compact options={VIS} value={visibility} onChange={setVisibility} />
@@ -241,8 +201,8 @@ export default function NewGame() {
       )}
 
       <Pressable onPress={() => router.push('/settings')} style={{ paddingVertical: 14, marginTop: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={{ color: colors.fg, fontFamily: fonts.heading, fontSize: 16, letterSpacing: 0.8 }}>BOTÕES NA TELA E TELA DE PAUSA</Text>
-        <Text style={{ color: colors.accent, fontFamily: fonts.heading, fontSize: 16 }}>AJUSTAR →</Text>
+        <Text style={{ color: colors.fg, fontFamily: fonts.heading, fontSize: 16, letterSpacing: 0.8 }}>CONFIGURAÇÕES FIXAS</Text>
+        <Text style={{ color: colors.accent, fontFamily: fonts.heading, fontSize: 16 }}>ESPERA, INTERVALO, BOTÕES →</Text>
       </Pressable>
 
       <Button
