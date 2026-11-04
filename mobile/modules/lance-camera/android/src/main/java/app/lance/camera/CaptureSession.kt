@@ -14,6 +14,8 @@ import android.view.SurfaceView
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
+import com.pedro.encoder.input.audio.CustomAudioEffect
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
 import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.generic.GenericStream
@@ -61,6 +63,13 @@ internal class CaptureSession(
     getGlInterface().autoHandleOrientation = true
   }
   private val overlayFilter = ImageFilterRender()
+  /** Tela de pausa: fica embaixo do placar; transparente fora da pausa. */
+  private val pauseFilter = ImageFilterRender()
+  private var pauseBitmap: Bitmap? = null
+  @Volatile private var paused = false
+  @Volatile private var pauseAudio: PauseAudio? = null
+  /** Na pausa: "mic" deixa o som ambiente; senão silêncio ou a música. */
+  @Volatile private var pauseKeepsMic = false
   private var overlayBitmap: Bitmap? = null
   private val recorder: SegmentingRecordController
   private var bitrateAdapter: QueueAwareBitrateAdapter? = null
@@ -71,6 +80,7 @@ internal class CaptureSession(
   private var userStoppedLive = false
   private var thermalListener: Any? = null
   private var preview: SurfaceView? = null
+  private var voice: VoiceCutListener? = null
 
   // Resolução "deitada"; em pé o RootEncoder gira (rotation = 90).
   private val width = if (options.height >= 1080) 1920 else if (options.height >= 720) 1280 else 854
@@ -108,7 +118,12 @@ internal class CaptureSession(
         if (!ok) throw IllegalStateException("Este celular não aceitou a configuração de vídeo/áudio")
         prepared = true
         stream.setRecordController(recorder)
+        stream.getGlInterface().addFilter(pauseFilter)
+        pauseFilter.setScale(100f, 100f)
+        pauseFilter.setPosition(TranslateTo.TOP_LEFT)
+        pauseFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
         stream.getGlInterface().addFilter(overlayFilter)
+        installAudioTap()
         overlayFilter.setScale(100f, 100f)
         overlayFilter.setPosition(TranslateTo.TOP_LEFT)
         CameraRegistry.overlay?.let { drawOverlay(it) }
@@ -116,6 +131,7 @@ internal class CaptureSession(
         stream.startRecord(File(options.directory, "sessao").absolutePath) { }
         preview?.let { attachPreviewNow(it) }
         listenThermal()
+        if (CameraRegistry.voiceCut) setVoice(true)
         onReady()
       } catch (e: Exception) {
         onError(e)
@@ -262,6 +278,88 @@ internal class CaptureSession(
     main.post { bitrateAdapter?.onStreamingStats(report) }
   }
 
+  // ---------- áudio: voz e pausa ----------
+
+  /**
+   * Um único "efeito" no microfone: entrega o som ao comando de voz e, na
+   * pausa, troca o som do jogo pela música escolhida (ou silêncio).
+   */
+  private fun installAudioTap() {
+    val mic = stream.audioSource as? MicrophoneSource ?: return
+    mic.setAudioEffect(object : CustomAudioEffect() {
+      override fun process(pcmBuffer: ByteArray): ByteArray {
+        voice?.feed(pcmBuffer, mic.sampleRate, mic.isStereo)
+        if (!paused || pauseKeepsMic) return pcmBuffer
+        return pauseAudio?.fill(pcmBuffer) ?: ByteArray(pcmBuffer.size)
+      }
+    })
+  }
+
+  /** Liga/desliga o "Corta!" por voz, ouvindo o mesmo microfone da gravação. */
+  fun setVoice(enabled: Boolean) {
+    main.post {
+      voice?.stop()
+      voice = null
+      if (!enabled || stopped) return@post
+      val v = VoiceCutListener(
+        context,
+        onCut = { text -> emit("onVoiceCut", mapOf("text" to text)) },
+        onState = { state, msg -> emit("onVoiceState", mapOf("state" to state, "message" to msg)) },
+      )
+      voice = v
+      v.start()
+    }
+  }
+
+  // ---------- pausa ----------
+
+  /**
+   * Pausa: a live mostra a imagem escolhida (com título) e toca a música ou
+   * fica em silêncio; o arquivo do jogo não grava o intervalo.
+   */
+  fun setPause(
+    on: Boolean,
+    imagePath: String?,
+    title: String,
+    subtitle: String?,
+    audio: String,
+    audioUri: String?,
+    done: (String?) -> Unit,
+  ) {
+    Thread({
+      // decodificar a música pode levar alguns segundos: fora da thread principal
+      val mic = stream.audioSource as? MicrophoneSource
+      val music = if (on && audio == "file" && audioUri != null && mic != null) PauseAudio.load(context, audioUri, mic.sampleRate, mic.isStereo) else null
+      val vw = if (options.portrait) height else width
+      val vh = if (options.portrait) width else height
+      val screen = if (on) PauseScreen.draw(vw, vh, imagePath, title, subtitle) else null
+      main.post {
+        if (stopped) {
+          screen?.recycle()
+          done(null)
+          return@post
+        }
+        val old = pauseBitmap
+        if (on) {
+          pauseAudio = music
+          pauseKeepsMic = audio == "mic"
+          pauseFilter.setImage(screen!!)
+          pauseBitmap = screen
+          recorder.paused = true
+          paused = true
+        } else {
+          paused = false
+          recorder.paused = false
+          pauseAudio = null
+          pauseFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
+          pauseBitmap = null
+        }
+        old?.recycle()
+        done(if (on && audio == "file" && music == null) "Não deu para tocar essa música; a pausa fica em silêncio." else null)
+      }
+    }, "lance-pausa").start()
+  }
+
   // ---------- fim ----------
 
   /** Para tudo; done é chamado depois que o último pedaço foi salvo. */
@@ -273,6 +371,8 @@ internal class CaptureSession(
       }
       stopped = true
       userStoppedLive = true
+      voice?.stop()
+      voice = null
       try {
         if (stream.isStreaming) stream.stopStream()
         if (stream.isRecording) stream.stopRecord() // fecha e emite o último pedaço

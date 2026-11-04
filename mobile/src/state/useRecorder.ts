@@ -59,7 +59,10 @@ export interface RecentClip {
   code?: string;
 }
 
-export function useRecorder(game: Game | null, opts: { seconds: number; saverMode: boolean; display: DisplaySettings }) {
+export function useRecorder(
+  game: Game | null,
+  opts: { seconds: number; saverMode: boolean; display: DisplaySettings; logos?: { home: string | null; away: string | null } },
+) {
   const [liveState, setLiveState] = useState<LiveState>('idle');
   const [uplinkKbps, setUplinkKbps] = useState<number | null>(null);
   const [rec, setRec] = useState<Recommendation | null>(null);
@@ -211,6 +214,8 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
         clockText: formatClock(elapsedAt(score, Date.now())),
         showScore: opts.display.scoreboard,
         showClock: opts.display.clock,
+        homeLogo: opts.logos?.home ?? null,
+        awayLogo: opts.logos?.away ?? null,
       });
     draw();
     const id = score.clockRunning ? setInterval(draw, 1000) : null;
@@ -229,7 +234,7 @@ export function useRecorder(game: Game | null, opts: { seconds: number; saverMod
       if (id) clearInterval(id);
       clearTimeout(t);
     };
-  }, [game, score, opts.display.scoreboard, opts.display.clock]);
+  }, [game, score, opts.display.scoreboard, opts.display.clock, opts.logos?.home, opts.logos?.away]);
 
   // ---------- live ----------
   /** url = servidor + chave do destino (YouTube, Instagram, Facebook…). */

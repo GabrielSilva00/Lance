@@ -10,7 +10,7 @@ export async function purgeExpiredClips(store: Store, storage: ObjectStorage, no
     if (batch.length === 0) return total;
     for (const clip of batch) {
       const keys = clipKeys(clip.id);
-      await Promise.allSettled([storage.remove(keys.video), storage.remove(keys.thumb), storage.remove(keys.upload)]);
+      await Promise.allSettled([storage.remove(keys.video), storage.remove(keys.thumb), storage.remove(keys.upload), storage.remove(keys.preview)]);
       await store.deleteClip(clip.id);
       total++;
     }

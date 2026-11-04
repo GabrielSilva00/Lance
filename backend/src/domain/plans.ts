@@ -140,3 +140,8 @@ export function monthStartBrt(now = Date.now()): number {
 export function formatBRL(cents: number): string {
   return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 }
+
+/** Venda de cortes: parte do Lance sobre cada venda (o resto é de quem gravou). */
+export const CLIP_SALE_FEE_PCT = 20;
+export const CLIP_PRICE_MIN_CENTS = 200;
+export const CLIP_PRICE_MAX_CENTS = 10_000;

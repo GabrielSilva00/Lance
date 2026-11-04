@@ -46,6 +46,9 @@ export default function RootLayout() {
           <Stack.Screen name="plans" options={{ title: 'PLANOS' }} />
           <Stack.Screen name="pix/[id]" options={{ title: 'PIX' }} />
           <Stack.Screen name="live-help" options={{ title: 'COMO FAZER A LIVE' }} />
+          <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+          <Stack.Screen name="help" options={{ title: 'COMO USAR' }} />
+          <Stack.Screen name="find-player" options={{ title: 'ACHAR JOGADOR' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

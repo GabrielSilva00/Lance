@@ -107,16 +107,35 @@ export function ingestFor(ctx: Ctx, game: Game) {
   };
 }
 
-export async function clipView(ctx: Ctx, clip: Clip) {
-  const { windowStartMs, windowEndMs, clientTapId, videoKey, thumbKey, error, ...rest } = clip;
+/** Corte à venda: quem não é o dono só vê a prévia (marca d'água + borrão). */
+export function isLocked(clip: Pick<Clip, 'priceCents' | 'previewKey'>, owner: boolean): boolean {
+  return !owner && clip.priceCents != null && clip.previewKey != null;
+}
+
+export async function clipView(ctx: Ctx, clip: Clip, opts: { owner?: boolean } = {}) {
+  const { windowStartMs, windowEndMs, clientTapId, videoKey, thumbKey, previewKey, priceCents, error, ...rest } = clip;
+  const locked = isLocked(clip, opts.owner ?? false);
+  const forSale = priceCents != null && previewKey != null;
   return {
     ...rest,
     error: clip.status === 'failed' ? error : null,
     pageUrl: `${ctx.cfg.publicBaseUrl}/k/${clip.id}`,
-    downloadUrl: `${ctx.cfg.publicBaseUrl}/v1/clips/${clip.id}/download`,
-    videoUrl: videoKey ? await ctx.storage.readUrl(videoKey) : null,
+    downloadUrl: locked ? `${ctx.cfg.publicBaseUrl}/k/${clip.id}#comprar` : `${ctx.cfg.publicBaseUrl}/v1/clips/${clip.id}/download`,
+    videoUrl: locked ? await ctx.storage.readUrl(previewKey!) : videoKey ? await ctx.storage.readUrl(videoKey) : null,
     thumbUrl: thumbKey ? await ctx.storage.readUrl(thumbKey) : null,
+    forSale: forSale ? { priceCents: priceCents!, locked } : null,
+    previewUrl: opts.owner && previewKey ? await ctx.storage.readUrl(previewKey) : null,
   };
+}
+
+/** Quem faz a requisição é o dono deste canal? (sem login = não) */
+export async function ownsChannel(ctx: Ctx, req: FastifyRequest, channelId: string): Promise<boolean> {
+  try {
+    const { channel } = await requireOwnChannel(ctx, req);
+    return channel.id === channelId;
+  } catch {
+    return false;
+  }
 }
 
 export function sendError(reply: FastifyReply, e: HttpError) {

@@ -5,6 +5,8 @@ import android.view.SurfaceView
 /** Liga a sessão ativa ao preview da tela, em qualquer ordem que cheguem. */
 internal object CameraRegistry {
   @Volatile var overlay: ScoreOverlay? = null
+  /** Comando de voz pedido pelo JS (vale para a próxima sessão também). */
+  @Volatile var voiceCut = false
 
   var session: CaptureSession? = null
     set(value) {

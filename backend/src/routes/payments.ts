@@ -11,6 +11,7 @@ import { HttpError, requireOwnChannel, type Ctx } from '../context.js';
 import { effectivePlan, monthStartBrt, PLAN_LIMITS, PRODUCTS, type ProductId } from '../domain/plans.js';
 import { verifyMercadoPagoSignature, type PaymentProvider } from '../payments/provider.js';
 import { approvePayment, paymentView, priceFor, refreshPayment, startPayment, type PaymentsDeps } from '../payments/service.js';
+import { approveSaleFromWebhook } from './sales.js';
 
 const PRODUCT_IDS = Object.keys(PRODUCTS) as [ProductId, ...ProductId[]];
 
@@ -98,6 +99,8 @@ export function registerPayments(app: FastifyInstance, ctx: Ctx, provider: Payme
       if (ours && ours.providerId === dataId) {
         if (remote.status === 'approved') await approvePayment(deps, ours);
         else if (remote.status !== 'pending' && ours.status === 'pending') await store.updatePayment(ours.id, { status: remote.status });
+      } else if (remote.externalReference) {
+        await approveSaleFromWebhook(ctx, remote.externalReference, dataId, remote.status);
       }
     } catch (e) {
       req.log.error(e, 'webhook do Mercado Pago');

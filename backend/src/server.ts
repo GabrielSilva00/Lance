@@ -10,6 +10,9 @@ import { LocalStorage, type ObjectStorage } from './media/storage.js';
 import { FakeProvider, MercadoPagoProvider, type PaymentProvider } from './payments/provider.js';
 import { registerApi } from './routes/api.js';
 import { registerPayments } from './routes/payments.js';
+import { registerSales } from './routes/sales.js';
+import { registerAi } from './routes/ai.js';
+import { claudeMatcher, type PlayerMatcher } from './ai/findPlayer.js';
 import { registerLocalFiles } from './routes/files.js';
 import { registerMediaHooks } from './routes/media.js';
 import type { Store } from './store/types.js';
@@ -23,6 +26,8 @@ export interface AppDeps {
   logger?: boolean;
   /** Para testes; por padrão Mercado Pago (com token) ou o provedor de teste. */
   paymentProvider?: PaymentProvider;
+  /** Para testes; por padrão Claude (com ANTHROPIC_API_KEY) ou desligada. */
+  playerMatcher?: PlayerMatcher | null;
 }
 
 export function createPaymentProvider(cfg: Config): PaymentProvider {
@@ -53,7 +58,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.options('/*', async (_req, reply) => reply.code(204).send());
 
   registerApi(app, ctx);
-  registerPayments(app, ctx, deps.paymentProvider ?? createPaymentProvider(deps.cfg));
+  const paymentProvider = deps.paymentProvider ?? createPaymentProvider(deps.cfg);
+  registerPayments(app, ctx, paymentProvider);
+  registerSales(app, ctx, paymentProvider);
+  const ai = deps.cfg.ai;
+  registerAi(app, ctx, deps.playerMatcher !== undefined ? deps.playerMatcher : ai.anthropicApiKey ? claudeMatcher(ai.anthropicApiKey, ai.model) : null);
   registerMediaHooks(app, ctx);
   registerPages(app, ctx);
   if (deps.storage instanceof LocalStorage) registerLocalFiles(app, deps.storage);

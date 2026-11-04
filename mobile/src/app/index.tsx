@@ -1,55 +1,51 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { api, type Game, type MyPlan } from '../api/client';
-import { Avatar, Divider, Icon, Screen, styles, Wordmark } from '../components/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { api, type Clip, type Game, type MyPlan } from '../api/client';
+import { Avatar, Icon, Wordmark, type IconName } from '../components/ui';
 import { offerUpgrade } from '../state/checkout';
-import { loadPrefs } from '../state/prefs';
+import { DEFAULT_PREFS, isOnboarded, loadPrefs, type RecorderPrefs } from '../state/prefs';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const SPORT: Record<string, string> = {
+  futsal: 'Futsal',
+  society: 'Society',
+  futebol: 'Campo',
+  volei: 'Vôlei',
+  basquete: 'Basquete',
+  handebol: 'Handebol',
+  beach_tennis: 'Beach tennis',
+};
 
-function GameRow({ game }: { game: Game & { createdAt?: number } }) {
-  const d = new Date(game.createdAt ?? Date.now());
-  const status = game.status === 'live' ? (game.mode === 'live' ? 'AO VIVO' : 'GRAVANDO') : game.status === 'ended' ? 'ENCERRADO' : 'NOVO';
-  return (
-    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} style={({ pressed }) => [s.gameRow, pressed && { opacity: 0.6 }]}>
-      <View style={s.date}>
-        <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
-        <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={s.gameTitle} numberOfLines={1}>
-          {game.title}
-        </Text>
-        <Text style={[s.gameMeta, game.status === 'live' && { color: colors.rec }]}>
-          {status} · {game.orientation === 'portrait' ? 'EM PÉ' : 'DEITADO'}
-          {game.mode === 'live' ? ' · LIVE' : ''}
-        </Text>
-      </View>
-      {game.display.scoreboard && (
-        <Text style={s.score}>
-          {game.scoreboard.home}-{game.scoreboard.away}
-        </Text>
-      )}
-    </Pressable>
-  );
+function greeting(d = new Date()): string {
+  const h = d.getHours();
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
 }
 
 export default function Home() {
-  const { ready, user, offline } = useSession();
+  const { ready, user, channel, offline } = useSession();
   const [games, setGames] = useState<Game[]>([]);
+  const [clips, setClips] = useState<Clip[]>([]);
   const [plan, setPlan] = useState<MyPlan | null>(null);
+  const [prefs, setPrefs] = useState<RecorderPrefs>(DEFAULT_PREFS);
   const [busy, setBusy] = useState(false);
+
+  // Primeiro acesso: passo a passo de cada botão antes de gravar.
+  useEffect(() => {
+    if (user) void isOnboarded().then((ok) => !ok && router.replace('/welcome'));
+  }, [user]);
 
   useFocusEffect(
     useCallback(() => {
-      if (user) {
-        api.myGames().then((r) => setGames(r.games)).catch(() => {});
-        api.myPlan().then(setPlan).catch(() => {});
-      }
-    }, [user]),
+      if (!user) return;
+      api.myGames().then((r) => setGames(r.games)).catch(() => {});
+      api.myPlan().then(setPlan).catch(() => {});
+      if (channel) api.channel(channel.handle).then((r) => setClips(r.clips)).catch(() => {});
+      void loadPrefs().then(setPrefs);
+    }, [user, channel]),
   );
 
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
@@ -59,14 +55,13 @@ export default function Home() {
   const quickStart = async () => {
     setBusy(true);
     try {
-      const p = await loadPrefs();
       const g = await api.createGame({
-        sport: p.sport,
+        sport: prefs.sport,
         homeTeam: { name: 'Casa' },
         awayTeam: { name: 'Visitante' },
         visibility: offline ? 'private' : 'public',
-        orientation: p.orientation,
-        display: p.display,
+        orientation: prefs.orientation,
+        display: prefs.display,
         mode: 'record',
       });
       router.push(`/game/${g.id}/record`);
@@ -77,90 +72,304 @@ export default function Home() {
     }
   };
 
-  const freeLine =
-    !offline && plan?.plan === 'free' ? `GRÁTIS · ${plan.usage.gamesThisMonth}/${plan.limits.gamesPerMonth} JOGOS NO MÊS` : null;
+  return (
+    <HomeView
+      name={user.displayName}
+      offline={offline}
+      games={games}
+      clips={clips}
+      plan={plan}
+      prefs={prefs}
+      busy={busy}
+      onRecord={quickStart}
+    />
+  );
+}
+
+/** Tela inicial (separada para dar para pré-visualizar sem login). */
+export function HomeView(p: {
+  name: string;
+  offline: boolean;
+  games: Game[];
+  clips: Clip[];
+  plan: MyPlan | null;
+  prefs: RecorderPrefs;
+  busy: boolean;
+  onRecord: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const first = p.name.trim().split(/\s+/)[0] ?? '';
+  const downloads = p.clips.reduce((n, c) => n + c.downloads, 0);
+  const freeLeft = !p.offline && p.plan?.plan === 'free' && p.plan.limits.gamesPerMonth != null ? p.plan.limits.gamesPerMonth - p.plan.usage.gamesThisMonth : null;
+  const chips = [
+    SPORT[p.prefs.sport] ?? p.prefs.sport,
+    p.prefs.orientation === 'portrait' ? 'Em pé' : 'Deitado',
+    p.prefs.display.scoreboard ? 'Placar' : 'Sem placar',
+  ];
 
   return (
-    <Screen top>
-      <FlatList
-        data={games}
-        keyExtractor={(g) => g.id}
-        showsVerticalScrollIndicator={false}
-        ItemSeparatorComponent={Divider}
-        ListHeaderComponent={
-          <View>
-            <View style={[styles.row, { justifyContent: 'space-between', marginBottom: 22 }]}>
-              <Wordmark size={30} />
-              <Pressable onPress={() => router.push('/channel')} accessibilityLabel="Meus cortes">
-                <Avatar name={user.displayName} size={38} />
-              </Pressable>
-            </View>
+    <ScrollView style={s.root} contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
+      {/* topo */}
+      <View style={[s.pad, s.row, { justifyContent: 'space-between' }]}>
+        <Wordmark size={28} />
+        <Pressable onPress={() => router.push('/channel')} accessibilityLabel="Meu canal" hitSlop={8}>
+          <Avatar name={p.name} size={38} />
+        </Pressable>
+      </View>
+      <Text style={[s.pad, s.hello]}>
+        {greeting()}, {first}.
+      </Text>
 
-            <Pressable onPress={quickStart} disabled={busy} style={({ pressed }) => [s.hero, pressed && { opacity: 0.85 }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.heroTitle}>GRAVAR{'\n'}AGORA</Text>
-                <Text style={s.heroSub}>Toque em CORTAR quando sair o lance.</Text>
-              </View>
-              {busy ? <ActivityIndicator color={colors.accentInk} /> : <View style={s.recDot} />}
-            </Pressable>
-
-            <View style={[styles.row, { marginTop: 8, gap: 8 }]}>
-              <Pressable onPress={() => router.push('/game/new')} style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
-                <Icon name="add" size={20} color={colors.accent} />
-                <Text style={s.tileText}>Novo jogo</Text>
-                <Text style={styles.small}>times, live, formato</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push('/channel')} style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
-                <Icon name="cut" size={20} color={colors.accent} />
-                <Text style={s.tileText}>Cortes</Text>
-                <Text style={styles.small}>{offline ? 'neste celular' : 'seu canal'}</Text>
-              </Pressable>
-            </View>
-
-            <Pressable onPress={() => router.push('/live-help')} style={s.planLine}>
-              <Text style={s.planText}>LIVE NO YOUTUBE E INSTAGRAM</Text>
-              <Text style={[s.planText, { color: colors.accent }]}>PASSO A PASSO →</Text>
-            </Pressable>
-
-            {freeLine && (
-              <Pressable onPress={() => router.push('/plans')} style={s.planLine}>
-                <Text style={s.planText}>{freeLine}</Text>
-                <Text style={[s.planText, { color: colors.accent }]}>VER PRO →</Text>
-              </Pressable>
-            )}
-            {offline && (
-              <View style={s.planLine}>
-                <Text style={s.planText}>SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>
-              </View>
-            )}
-
-            <View style={[styles.row, { marginTop: 26, marginBottom: 6 }]}>
-              <View style={styles.tick} />
-              <Text style={styles.sectionTitle}>Jogos</Text>
+      {/* destaque: gravar */}
+      <View style={s.pad}>
+        <Pressable onPress={p.onRecord} disabled={p.busy} style={({ pressed }) => [s.hero, pressed && { transform: [{ scale: 0.99 }] }]}>
+          <View style={s.stripeA} />
+          <View style={s.stripeB} />
+          <Text style={s.kicker}>PRONTO PARA O JOGO</Text>
+          <Text style={s.heroTitle}>GRAVE O JOGO.{'\n'}CORTE O LANCE.</Text>
+          <Text style={s.heroSub}>O Lance guarda tudo. Saiu um golaço? Um toque salva os últimos 30 segundos.</Text>
+          <View style={[s.row, { marginTop: 16, gap: 10 }]}>
+            <View style={s.recBtn}>
+              {p.busy ? <ActivityIndicator color="#fff" /> : <View style={s.recDot} />}
+              <Text style={s.recText}>GRAVAR AGORA</Text>
             </View>
           </View>
-        }
-        ListEmptyComponent={<Text style={[styles.muted, { paddingVertical: 20 }]}>Nenhum jogo ainda. Toque em GRAVAR AGORA.</Text>}
-        renderItem={({ item }) => <GameRow game={item} />}
-      />
-    </Screen>
+          <View style={[s.row, { marginTop: 12, gap: 6, flexWrap: 'wrap' }]}>
+            {chips.map((c) => (
+              <View key={c} style={s.chip}>
+                <Text style={s.chipText}>{c}</Text>
+              </View>
+            ))}
+          </View>
+        </Pressable>
+      </View>
+
+      {/* atalhos */}
+      <View style={[s.pad, s.row, { gap: 8, marginTop: 10 }]}>
+        <Tile icon="add" label="Novo jogo" sub="times e escudos" onPress={() => router.push('/game/new')} />
+        <Tile icon="radio-outline" label="Ao vivo" sub="YouTube · Insta" onPress={() => router.push({ pathname: '/game/new', params: { live: 'youtube' } })} />
+        <Tile icon="cut" label="Cortes" sub={p.offline ? 'no celular' : 'seu canal'} onPress={() => router.push('/channel')} />
+      </View>
+
+      {/* números */}
+      {(p.clips.length > 0 || p.games.length > 0) && (
+        <View style={[s.pad, s.stats]}>
+          <Stat value={p.games.length} label="JOGOS" />
+          <View style={s.statSep} />
+          <Stat value={p.clips.length} label="CORTES" />
+          {!p.offline && (
+            <>
+              <View style={s.statSep} />
+              <Stat value={downloads} label="DOWNLOADS" />
+            </>
+          )}
+        </View>
+      )}
+
+      {/* últimos cortes */}
+      <SectionHead title="Últimos lances" action={p.clips.length ? 'VER TODOS' : undefined} onAction={() => router.push('/channel')} />
+      {p.clips.length === 0 ? (
+        <View style={[s.pad]}>
+          <View style={s.empty}>
+            <Icon name="film-outline" size={26} color={colors.faint} />
+            <Text style={s.emptyText}>Seus melhores lances aparecem aqui. Grave um jogo e toque em CORTAR.</Text>
+          </View>
+        </View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
+          {p.clips.slice(0, 10).map((c) => (
+            <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.8 }]}>
+              {c.thumbUrl ? <Image source={{ uri: c.thumbUrl }} style={s.clipImg} /> : <View style={[s.clipImg, s.clipNoImg]}><Icon name="play" size={22} color={colors.accent} /></View>}
+              <View style={s.clipPlay}>
+                <Icon name="play" size={12} color={colors.accentInk} />
+              </View>
+              {c.durationSec != null && <Text style={s.clipDur}>{Math.round(c.durationSec)}s</Text>}
+              <Text style={s.clipTitle} numberOfLines={2}>
+                {c.title}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* plano */}
+      {freeLeft != null && (
+        <View style={s.pad}>
+          <Pressable onPress={() => router.push('/plans')} style={s.plan}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.planTitle}>{freeLeft > 0 ? `${freeLeft} ${freeLeft === 1 ? 'jogo grátis' : 'jogos grátis'} este mês` : 'Jogos grátis do mês usados'}</Text>
+              <Text style={s.planSub}>No Pro: jogos ilimitados, sem marca d’água, venda de cortes e IA.</Text>
+            </View>
+            <Text style={s.planCta}>VER PRO →</Text>
+          </Pressable>
+        </View>
+      )}
+      {p.offline && (
+        <Text style={[s.pad, s.offline]}>MODO SEM SERVIDOR · TUDO FICA NESTE CELULAR</Text>
+      )}
+
+      {/* jogos */}
+      <SectionHead title="Jogos" />
+      <View style={s.pad}>
+        {p.games.length === 0 ? (
+          <Text style={s.emptyText}>Nenhum jogo ainda.</Text>
+        ) : (
+          p.games.slice(0, 8).map((g) => <GameRow key={g.id} game={g} />)
+        )}
+      </View>
+
+      {/* ajuda */}
+      <SectionHead title="Aprenda" />
+      <View style={[s.pad, { gap: 8 }]}>
+        <Guide icon="school-outline" title="Como usar cada botão" sub="CORTAR, voz, controle, placar" onPress={() => router.push('/help')} />
+        <Guide icon="logo-youtube" title="Live no YouTube e Instagram" sub="Passo a passo com links" onPress={() => router.push('/live-help')} />
+        {!p.offline && <Guide icon="sparkles-outline" title="Achar meus lances com IA" sub="Mande a foto do jogador" onPress={() => router.push('/find-player')} />}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Tile(p: { icon: IconName; label: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={p.onPress} style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
+      <View style={s.tileIcon}>
+        <Icon name={p.icon} size={20} color={colors.accent} />
+      </View>
+      <Text style={s.tileLabel}>{p.label}</Text>
+      <Text style={s.tileSub} numberOfLines={1}>
+        {p.sub}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Stat(p: { value: number; label: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Text style={s.statNum}>{p.value}</Text>
+      <Text style={s.statLabel}>{p.label}</Text>
+    </View>
+  );
+}
+
+function SectionHead(p: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={[s.pad, s.row, { justifyContent: 'space-between', marginTop: 28, marginBottom: 12 }]}>
+      <View style={s.row}>
+        <View style={s.tick} />
+        <Text style={s.sectionTitle}>{p.title}</Text>
+      </View>
+      {p.action && (
+        <Pressable onPress={p.onAction} hitSlop={8}>
+          <Text style={s.sectionAction}>{p.action}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function GameRow({ game }: { game: Game & { createdAt?: number } }) {
+  const d = new Date(game.createdAt ?? Date.now());
+  const live = game.status === 'live';
+  const status = live ? (game.mode === 'live' ? 'AO VIVO' : 'GRAVANDO') : game.status === 'ended' ? 'ENCERRADO' : 'NOVO';
+  return (
+    <Pressable onPress={() => router.push(`/game/${game.id}/record`)} style={({ pressed }) => [s.game, pressed && { opacity: 0.6 }]}>
+      <View style={s.date}>
+        <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
+        <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.gameTitle} numberOfLines={1}>
+          {game.homeTeam.name} <Text style={{ color: colors.faint }}>x</Text> {game.awayTeam.name}
+        </Text>
+        <Text style={[s.gameMeta, live && { color: colors.rec }]}>
+          {status} · {SPORT[game.sport] ?? game.sport}
+          {game.mode === 'live' ? ' · LIVE' : ''}
+        </Text>
+      </View>
+      {game.display.scoreboard ? (
+        <Text style={s.score}>
+          {game.scoreboard.home}
+          <Text style={{ color: colors.faint }}>-</Text>
+          {game.scoreboard.away}
+        </Text>
+      ) : (
+        <Icon name="chevron-forward" size={18} color={colors.faint} />
+      )}
+    </Pressable>
+  );
+}
+
+function Guide(p: { icon: IconName; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={p.onPress} style={({ pressed }) => [s.guide, pressed && { opacity: 0.7 }]}>
+      <Icon name={p.icon} size={22} color={colors.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.guideTitle}>{p.title}</Text>
+        <Text style={s.guideSub}>{p.sub}</Text>
+      </View>
+      <Icon name="chevron-forward" size={18} color={colors.faint} />
+    </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  hero: { backgroundColor: colors.accent, borderRadius: 10, padding: 20, minHeight: 150, flexDirection: 'row', alignItems: 'flex-end' },
-  heroTitle: { fontFamily: fonts.display, fontSize: 54, lineHeight: 50, color: colors.accentInk, includeFontPadding: false },
-  heroSub: { fontFamily: fonts.bodyMedium, color: colors.accentInk, fontSize: 14, marginTop: 8, opacity: 0.8 },
-  recDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.rec, borderWidth: 4, borderColor: colors.accentInk, marginBottom: 6 },
-  tile: { flex: 1, backgroundColor: colors.surface, borderRadius: 10, padding: 14, gap: 4 },
-  tileText: { fontFamily: fonts.heading, color: colors.fg, fontSize: 20, textTransform: 'uppercase' },
-  planLine: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  planText: { fontFamily: fonts.label, color: colors.muted, fontSize: 13, letterSpacing: 1.2 },
-  gameRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
-  date: { width: 42, alignItems: 'center' },
-  dateDay: { fontFamily: fonts.display, color: colors.fg, fontSize: 26, lineHeight: 26, includeFontPadding: false },
-  dateMonth: { fontFamily: fonts.label, color: colors.muted, fontSize: 12, letterSpacing: 1 },
-  gameTitle: { fontFamily: fonts.bodyBold, color: colors.fg, fontSize: 16 },
-  gameMeta: { fontFamily: fonts.label, color: colors.muted, fontSize: 12, letterSpacing: 1.1, marginTop: 2 },
-  score: { fontFamily: fonts.display, color: colors.fg, fontSize: 26, includeFontPadding: false },
+  root: { flex: 1, backgroundColor: colors.bg },
+  pad: { paddingHorizontal: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  hello: { color: colors.muted, fontFamily: fonts.bodyMedium, fontSize: 15, marginTop: 14, marginBottom: 12 },
+
+  hero: { backgroundColor: '#15171B', borderRadius: 10, padding: 20, overflow: 'hidden', borderWidth: 1, borderColor: colors.line },
+  stripeA: { position: 'absolute', right: -60, top: -40, width: 90, height: 320, backgroundColor: colors.accent, transform: [{ rotate: '24deg' }] },
+  stripeB: { position: 'absolute', right: 26, top: -40, width: 16, height: 320, backgroundColor: colors.accent, opacity: 0.35, transform: [{ rotate: '24deg' }] },
+  kicker: { color: colors.accent, fontFamily: fonts.label, fontSize: 12, letterSpacing: 1.6 },
+  heroTitle: { color: colors.fg, fontFamily: fonts.display, fontSize: 40, lineHeight: 40, marginTop: 8, includeFontPadding: false, maxWidth: '85%' },
+  heroSub: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, lineHeight: 20, marginTop: 10, maxWidth: '80%' },
+  recBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.rec, height: 52, paddingHorizontal: 18, borderRadius: 6 },
+  recDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#fff' },
+  recText: { color: '#fff', fontFamily: fonts.heading, fontSize: 20, letterSpacing: 1.2 },
+  chip: { borderWidth: 1, borderColor: colors.line, borderRadius: 3, paddingHorizontal: 8, paddingVertical: 3 },
+  chipText: { color: colors.muted, fontFamily: fonts.label, fontSize: 12, letterSpacing: 0.8 },
+
+  tile: { flex: 1, backgroundColor: colors.surface, borderRadius: 8, padding: 12, gap: 3 },
+  tileIcon: { width: 34, height: 34, borderRadius: 4, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  tileLabel: { color: colors.fg, fontFamily: fonts.heading, fontSize: 17, textTransform: 'uppercase' },
+  tileSub: { color: colors.faint, fontFamily: fonts.body, fontSize: 12 },
+
+  stats: { flexDirection: 'row', marginTop: 10, marginHorizontal: 20, paddingHorizontal: 0, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  statNum: { color: colors.fg, fontFamily: fonts.display, fontSize: 30, includeFontPadding: false },
+  statLabel: { color: colors.muted, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1.2 },
+  statSep: { width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+
+  tick: { width: 14, height: 3, backgroundColor: colors.accent },
+  sectionTitle: { color: colors.fg, fontFamily: fonts.heading, fontSize: 15, letterSpacing: 1.6, textTransform: 'uppercase' },
+  sectionAction: { color: colors.accent, fontFamily: fonts.heading, fontSize: 14, letterSpacing: 1 },
+
+  clip: { width: 168 },
+  clipImg: { width: 168, aspectRatio: 16 / 10, borderRadius: 6, backgroundColor: '#000' },
+  clipNoImg: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  clipPlay: { position: 'absolute', left: 8, top: 8, width: 24, height: 24, borderRadius: 3, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  clipDur: { position: 'absolute', right: 8, top: 8, color: '#fff', backgroundColor: 'rgba(0,0,0,0.7)', fontFamily: fonts.heading, fontSize: 12, paddingHorizontal: 5, borderRadius: 3, overflow: 'hidden' },
+  clipTitle: { color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 13, lineHeight: 17, marginTop: 6 },
+
+  empty: { alignItems: 'center', gap: 8, padding: 22, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line },
+  emptyText: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, textAlign: 'center', lineHeight: 20 },
+
+  plan: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, padding: 16, borderRadius: 8, backgroundColor: colors.accent },
+  planTitle: { color: colors.accentInk, fontFamily: fonts.heading, fontSize: 18, textTransform: 'uppercase' },
+  planSub: { color: colors.accentInk, fontFamily: fonts.body, fontSize: 13, opacity: 0.8, marginTop: 2 },
+  planCta: { color: colors.accentInk, fontFamily: fonts.heading, fontSize: 15, letterSpacing: 1 },
+  offline: { color: colors.faint, fontFamily: fonts.label, fontSize: 12, letterSpacing: 1.2, marginTop: 20 },
+
+  game: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  date: { width: 42, height: 48, borderRadius: 4, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dateDay: { color: colors.fg, fontFamily: fonts.display, fontSize: 22, lineHeight: 22, includeFontPadding: false },
+  dateMonth: { color: colors.muted, fontFamily: fonts.label, fontSize: 11, letterSpacing: 1 },
+  gameTitle: { color: colors.fg, fontFamily: fonts.bodyBold, fontSize: 15 },
+  gameMeta: { color: colors.muted, fontFamily: fonts.label, fontSize: 12, letterSpacing: 1.1, marginTop: 2 },
+  score: { color: colors.fg, fontFamily: fonts.display, fontSize: 24, includeFontPadding: false },
+
+  guide: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.surface, borderRadius: 8, padding: 14 },
+  guideTitle: { color: colors.fg, fontFamily: fonts.heading, fontSize: 17, letterSpacing: 0.3 },
+  guideSub: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
 });

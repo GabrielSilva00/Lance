@@ -5,6 +5,8 @@ import {
   planLimit,
   clipView,
   gameView,
+  isLocked,
+  ownsChannel,
   hashPin,
   HttpError,
   requireOwnChannel,
@@ -16,10 +18,10 @@ import {
 import { computeClipWindow, isAllowedClipSeconds, ALLOWED_CLIP_SECONDS } from '../domain/clipWindow.js';
 import { handleFromName, newId, newOtpCode, newSecret, safeEqual, sha256 } from '../domain/ids.js';
 import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
-import { effectivePlan, limitsFor, monthStartBrt, PLAN_LIMITS } from '../domain/plans.js';
+import { CLIP_PRICE_MAX_CENTS, CLIP_PRICE_MIN_CENTS, effectivePlan, limitsFor, monthStartBrt, PLAN_LIMITS } from '../domain/plans.js';
 import { emptyScoreboard, gameMinute } from '../domain/scoreboard.js';
 import { autoClipTitle, CLIP_TAGS, downloadFileName } from '../domain/titles.js';
-import { clipKeys, JOB_CUT_LIVE, JOB_FINALIZE_DEVICE } from '../jobs/clipWorker.js';
+import { clipKeys, JOB_CUT_LIVE, JOB_FINALIZE_DEVICE, JOB_MAKE_PREVIEW } from '../jobs/clipWorker.js';
 import { SPORTS, type Clip, type Game } from '../store/types.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -171,6 +173,8 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
           .optional(),
         watermarkEnabled: z.boolean().optional(),
         defaultClipSeconds: clipSeconds.optional(),
+        sellClips: z.boolean().optional(),
+        clipPriceCents: z.number().int().min(CLIP_PRICE_MIN_CENTS).max(CLIP_PRICE_MAX_CENTS).optional(),
       })
       .parse(req.body);
     if (patch.handle && patch.handle !== channel.handle && (await store.getChannelByHandle(patch.handle))) {
@@ -183,7 +187,25 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     if (patch.defaultClipSeconds != null && !limits.clipSeconds.includes(patch.defaultClipSeconds)) {
       throw planLimit('PLAN_DURATION', 'No plano grátis os cortes têm 30 s. Escolher 15, 45 ou 60 s é do Pro.', ['pro_month']);
     }
-    return store.updateChannel(channel.id, patch);
+    if (patch.sellClips && effectivePlan(channel) === 'free') {
+      throw planLimit('PLAN_SELL', 'Vender cortes é do plano Pro.', ['pro_month']);
+    }
+    // (lidos antes de atualizar: o store em memória devolve o mesmo objeto)
+    const wasSelling = Boolean(channel.sellClips);
+    const oldPrice = channel.clipPriceCents;
+    const updated = (await store.updateChannel(channel.id, patch))!;
+    // Ligou a venda ou mudou o preço: prévias e preço nos cortes que já existem.
+    const sellingChanged = patch.sellClips !== undefined && patch.sellClips !== wasSelling;
+    const priceChanged = patch.clipPriceCents !== undefined && patch.clipPriceCents !== oldPrice;
+    if (sellingChanged || (updated.sellClips && priceChanged)) {
+      const clips = await store.listClipsByChannel(channel.id, { limit: 200 });
+      if (updated.sellClips) {
+        for (const c of clips) await ctx.queue.enqueue({ name: JOB_MAKE_PREVIEW, payload: { clipId: c.id } });
+      } else {
+        for (const c of clips) if (c.priceCents != null) await store.updateClip(c.id, { priceCents: null });
+      }
+    }
+    return updated;
   });
 
   // ---------- Canal público ----------
@@ -291,7 +313,8 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
   app.get('/v1/games/:id/clips', async (req) => {
     const game = await requireViewableGame(ctx, req, (req.params as { id: string }).id);
     const clips = await store.listClipsByGame(game.id, { readyOnly: true });
-    return { clips: await Promise.all(clips.map((c) => clipView(ctx, c))) };
+    const owner = await ownsChannel(ctx, req, game.channelId);
+    return { clips: await Promise.all(clips.map((c) => clipView(ctx, c, { owner }))) };
   });
 
   /** O botão grande: salva os últimos N segundos. */
@@ -300,7 +323,7 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     const body = createClipBody.parse(req.body);
 
     const existing = await store.findClipByClientTapId(game.id, body.clientTapId);
-    if (existing) return reply.code(200).send({ clip: await clipView(ctx, existing), upload: await uploadFor(existing) });
+    if (existing) return reply.code(200).send({ clip: await clipView(ctx, existing, { owner: true }), upload: await uploadFor(existing) });
 
     if (body.source === 'live' && game.liveStartedAt == null) {
       throw new HttpError(409, 'a live não começou; envie o corte do aparelho (source=device)');
@@ -362,7 +385,7 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     };
     await store.createClip(clip);
     if (clip.source === 'live') await ctx.queue.enqueue({ name: JOB_CUT_LIVE, payload: { clipId: clip.id } });
-    return reply.code(202).send({ clip: await clipView(ctx, clip), upload: await uploadFor(clip) });
+    return reply.code(202).send({ clip: await clipView(ctx, clip, { owner: true }), upload: await uploadFor(clip) });
   });
 
   async function uploadFor(clip: Clip) {
@@ -375,25 +398,25 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
     const clip = await ownClip(req);
     if (clip.source !== 'device') throw new HttpError(409, 'corte não é do aparelho');
     if (clip.status === 'pending') await ctx.queue.enqueue({ name: JOB_FINALIZE_DEVICE, payload: { clipId: clip.id } });
-    return reply.code(202).send({ clip: await clipView(ctx, clip) });
+    return reply.code(202).send({ clip: await clipView(ctx, clip, { owner: true }) });
   });
 
   app.get('/v1/clips/:id', async (req) => {
     const clip = await viewableClip(req);
-    return clipView(ctx, clip);
+    return clipView(ctx, clip, { owner: await ownsChannel(ctx, req, clip.channelId) });
   });
 
   app.patch('/v1/clips/:id', async (req) => {
     const clip = await ownClip(req);
     const patch = patchClipBody.parse(req.body);
-    return clipView(ctx, (await store.updateClip(clip.id, patch))!);
+    return clipView(ctx, (await store.updateClip(clip.id, patch))!, { owner: true });
   });
 
   app.delete('/v1/clips/:id', async (req, reply) => {
     const clip = await ownClip(req);
     await store.deleteClip(clip.id);
     const keys = clipKeys(clip.id);
-    await Promise.allSettled([ctx.storage.remove(keys.video), ctx.storage.remove(keys.thumb), ctx.storage.remove(keys.upload)]);
+    await Promise.allSettled([ctx.storage.remove(keys.video), ctx.storage.remove(keys.thumb), ctx.storage.remove(keys.upload), ctx.storage.remove(keys.preview)]);
     return reply.code(204).send();
   });
 
@@ -401,10 +424,21 @@ export function registerApi(app: FastifyInstance, ctx: Ctx) {
   app.get('/v1/clips/:id/download', async (req, reply) => {
     const clip = await viewableClip(req);
     if (clip.status !== 'ready' || !clip.videoKey) throw new HttpError(409, 'corte ainda processando');
+    // À venda: só o dono ou quem comprou (compra aprovada + token do comprador).
+    if (isLocked(clip, await ownsChannel(ctx, req, clip.channelId))) {
+      const q = req.query as { sale?: string; token?: string };
+      if (!(await saleUnlocks(clip.id, q.sale, q.token))) throw new HttpError(402, 'Este corte é vendido. Compre pelo Pix na página do corte.');
+    }
     await store.incrementDownloads(clip.id);
     const url = await ctx.storage.readUrl(clip.videoKey, { downloadName: downloadFileName(clip.title, clip.id) });
     return reply.redirect(url, 302);
   });
+
+  async function saleUnlocks(clipId: string, saleId?: string, token?: string): Promise<boolean> {
+    if (!saleId || !token) return false;
+    const sale = await store.getClipSale(saleId);
+    return Boolean(sale && sale.clipId === clipId && sale.status === 'approved' && safeEqual(sha256(token), sale.buyerTokenHash));
+  }
 
   async function viewableClip(req: Parameters<typeof requireUser>[1]) {
     const clip = await store.getClip((req.params as { id: string }).id);

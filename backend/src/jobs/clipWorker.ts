@@ -3,14 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Config } from '../config.js';
 import { isMultivariant, parseMediaPlaylist, parseMultivariant, selectSegments, type SegmentSelection } from '../domain/hls.js';
-import { assembleSegments, cutClip, fetchText, makeThumbnail, probeDurationSec, type MediaTools } from '../media/ffmpeg.js';
+import { assembleSegments, cutClip, fetchText, makePreview, makeThumbnail, probeDurationSec, type MediaTools } from '../media/ffmpeg.js';
 import type { ObjectStorage } from '../media/storage.js';
-import { limitsFor } from '../domain/plans.js';
+import { effectivePlan, limitsFor } from '../domain/plans.js';
 import type { Clip, Game, Store } from '../store/types.js';
 import type { Job } from './queue.js';
 
 export const JOB_CUT_LIVE = 'clip.cut_live';
 export const JOB_FINALIZE_DEVICE = 'clip.finalize_device';
+export const JOB_MAKE_PREVIEW = 'clip.make_preview';
 
 export interface WorkerDeps {
   store: Store;
@@ -34,6 +35,7 @@ export function clipKeys(clipId: string) {
     video: `clips/${clipId}/clip.mp4`,
     thumb: `clips/${clipId}/thumb.jpg`,
     upload: `clips/${clipId}/upload.mp4`,
+    preview: `clips/${clipId}/preview.mp4`,
   };
 }
 
@@ -113,6 +115,41 @@ async function publish(deps: WorkerDeps, clip: Clip, workDir: string, input: str
     error: null,
   });
   deps.log.info({ clipId: clip.id, tapToReadyMs: readyAt - clip.tappedAtMs }, 'corte pronto');
+  // Canal Pro vendendo cortes: prévia protegida já sai junto.
+  const ch = await deps.store.getChannel(clip.channelId);
+  if (ch && sells(ch)) await writePreview(deps, clip.id, out, ch.clipPriceCents ?? 500).catch((e) => deps.log.error({ clipId: clip.id, e: String(e) }, 'prévia'));
+}
+
+/** O canal vende cortes agora (precisa estar no Pro/Time). */
+export function sells(ch: { sellClips?: boolean; plan: Parameters<typeof effectivePlan>[0]['plan']; planExpiresAt: number | null }): boolean {
+  return Boolean(ch.sellClips) && effectivePlan(ch) !== 'free';
+}
+
+async function writePreview(deps: WorkerDeps, clipId: string, video: string, priceCents: number) {
+  const out = path.join(path.dirname(video), 'preview.mp4');
+  await makePreview(tools(deps.cfg), video, out);
+  const key = clipKeys(clipId).preview;
+  await deps.storage.putFile(key, out, 'video/mp4');
+  await deps.store.updateClip(clipId, { previewKey: key, priceCents });
+}
+
+/** Põe à venda um corte que já estava pronto (o dono ligou a venda depois). */
+export async function processPreview(deps: WorkerDeps, clipId: string): Promise<void> {
+  const clip = await deps.store.getClip(clipId);
+  const ch = clip ? await deps.store.getChannel(clip.channelId) : null;
+  if (!clip || !ch || clip.status !== 'ready' || !clip.videoKey || !sells(ch)) return;
+  if (clip.previewKey) {
+    await deps.store.updateClip(clip.id, { priceCents: ch.clipPriceCents ?? 500 });
+    return;
+  }
+  const workDir = await mkdtemp(path.join(os.tmpdir(), `lance-pv-${clip.id}-`));
+  try {
+    const video = path.join(workDir, 'clip.mp4');
+    await deps.storage.downloadTo(clip.videoKey, video);
+    await writePreview(deps, clip.id, video, ch.clipPriceCents ?? 500);
+  } finally {
+    await rm(workDir, { recursive: true, force: true });
+  }
 }
 
 export async function processLiveClip(deps: WorkerDeps, clipId: string): Promise<void> {
@@ -168,6 +205,7 @@ export function clipJobHandler(deps: WorkerDeps) {
     const clipId = String(job.payload.clipId);
     if (job.name === JOB_CUT_LIVE) return processLiveClip(deps, clipId);
     if (job.name === JOB_FINALIZE_DEVICE) return processDeviceClip(deps, clipId);
+    if (job.name === JOB_MAKE_PREVIEW) return processPreview(deps, clipId);
     deps.log.error({ job }, 'job desconhecido');
   };
 }

@@ -231,3 +231,31 @@ export async function cutFromSegments(tools: MediaTools, o: SegmentsCutOptions):
     await run(tools.ffmpegPath, buildSegmentsCutArgs({ ...o, hasAudio: false }));
   }
 }
+
+/** PNG de "PRÉVIA · LANCE" em diagonal, esticado sobre o vídeo inteiro. */
+export const PREVIEW_WATERMARK = path.resolve(import.meta.dirname, '../../assets/preview-watermark.png');
+
+/**
+ * Prévia de um corte à venda: 360p, borrada e com marca d'água cobrindo a
+ * tela toda. Dá para ver o lance, mas não serve para repostar.
+ */
+export function buildPreviewArgs(input: string, output: string, watermark = PREVIEW_WATERMARK): string[] {
+  return [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-i', input,
+    '-loop', '1', '-i', watermark,
+    '-filter_complex',
+    "[0:v]scale='if(gt(iw,ih),-2,360)':'if(gt(iw,ih),360,-2)',boxblur=3:1[b];[1:v][b]scale2ref[wm][base];[base][wm]overlay=0:0:shortest=1[v]",
+    '-map', '[v]',
+    '-map', '0:a:0?',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
+    '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '64k',
+    '-movflags', '+faststart',
+    output,
+  ];
+}
+
+export async function makePreview(tools: MediaTools, input: string, output: string): Promise<void> {
+  await run(tools.ffmpegPath, buildPreviewArgs(input, output));
+}

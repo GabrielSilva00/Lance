@@ -39,6 +39,8 @@ internal class SegmentingRecordController(
   private var segStartWallMs = 0L
   private var lastVideoUs = 0L
   @Volatile private var forceRotate = false
+  /** Pausado: o arquivo do jogo pula o intervalo (a live segue com a tela de pausa). */
+  @Volatile var paused = false
   private var keyframeAsked = false
   private val flushWaiters = mutableListOf<(SegmentInfo?) -> Unit>()
 
@@ -77,6 +79,17 @@ internal class SegmentingRecordController(
 
   override suspend fun onWriteFrame(frame: MediaFrame) {
     val ts = frame.info.timestamp
+    if (paused) {
+      if (muxer != null) {
+        val closed = closeSegment()
+        forceRotate = false
+        releaseWaiters(closed)
+      } else {
+        releaseWaiters(null)
+      }
+      keyframeAsked = false // ao voltar, o próximo pedaço começa num quadro-chave novo
+      return
+    }
     when (frame.type) {
       MediaFrame.Type.VIDEO -> {
         val key = frame.info.isKeyFrame || isKeyFrame(frame.data)

@@ -40,6 +40,8 @@ export interface Config {
     /** Permite "simular pagamento" com o provedor de teste (nunca em produção). */
     devPayments: boolean;
   };
+  /** IA que acha os lances de um jogador pela foto (Claude). Sem chave, desligada. */
+  ai: { anthropicApiKey: string | null; model: string };
 }
 
 /** Primeiro IPv4 da rede local (para o celular alcançar o PC no Wi-Fi). */
@@ -95,5 +97,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       mpWebhookSecret: env.MP_WEBHOOK_SECRET || null,
       devPayments: (env.DEV_PAYMENTS ?? (env.NODE_ENV === 'production' ? 'false' : 'true')) === 'true',
     },
+    ai: { anthropicApiKey: env.ANTHROPIC_API_KEY || null, model: env.AI_MODEL || 'claude-opus-5-5' },
   };
 }

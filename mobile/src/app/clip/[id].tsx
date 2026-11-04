@@ -5,7 +5,7 @@ import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
-import { api, type Clip } from '../../api/client';
+import { api, formatBRL, type Clip } from '../../api/client';
 import { LanceCamera } from '../../native/LanceCamera';
 import { localStore } from '../../state/localStore';
 import { Button, Card, Field, Icon, Pill, Screen, Section, styles } from '../../components/ui';
@@ -124,6 +124,7 @@ export default function ClipScreen() {
       <View style={[styles.row, { marginBottom: 8 }]}>
         {clip.durationSec != null && <Pill label={`${Math.round(clip.durationSec)} s`} icon="time-outline" />}
         {local ? <Pill label="Neste celular" icon="phone-portrait-outline" /> : <Pill label={`${clip.downloads} downloads`} icon="download-outline" />}
+        {clip.forSale && <Pill label={`À venda · ${formatBRL(clip.forSale.priceCents)}`} tone="accent" />}
       </View>
       <Button title={local ? 'Compartilhar (WhatsApp, Instagram…)' : 'Baixar e compartilhar'} icon={local ? 'share-social-outline' : 'download-outline'} onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
       {local ? (

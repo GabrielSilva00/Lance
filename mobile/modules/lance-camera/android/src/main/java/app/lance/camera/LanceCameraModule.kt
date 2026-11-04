@@ -21,7 +21,7 @@ class LanceCameraModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut")
+    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut", "onVoiceCut", "onVoiceState")
 
     Constant("supportsLive") { true }
 
@@ -109,6 +109,29 @@ class LanceCameraModule : Module() {
       if (enabled) {
         volumeCut = VolumeCutWatcher(context) { button -> sendEvent("onRemoteCut", mapOf("button" to button)) }.also { it.start() }
       }
+    }
+
+    // Pausa da live/gravação: imagem + som (música, microfone ou silêncio).
+    AsyncFunction("setPause") { opts: Map<String, Any?>, promise: Promise ->
+      val s = CameraRegistry.session
+      if (s == null) {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
+      s.setPause(
+        on = opts["paused"] as? Boolean ?: false,
+        imagePath = opts["imageUri"] as? String,
+        title = opts["title"] as? String ?: "Intervalo",
+        subtitle = opts["subtitle"] as? String,
+        audio = opts["audio"] as? String ?: "silence",
+        audioUri = opts["audioUri"] as? String,
+      ) { warning -> promise.resolve(warning) }
+    }
+
+    // Comando de voz "Corta!" (Android 13+).
+    Function("setVoiceCut") { enabled: Boolean ->
+      CameraRegistry.voiceCut = enabled
+      CameraRegistry.session?.setVoice(enabled)
     }
 
     OnDestroy {

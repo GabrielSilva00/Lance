@@ -1,4 +1,4 @@
-import type { Channel, Clip, Game, OtpRecord, Payment, Store, User } from './types.js';
+import type { Channel, Clip, Game, OtpRecord, Payment, Store, User, ClipSale } from './types.js';
 
 const alive = (c: Clip, now = Date.now()) => c.expiresAt == null || c.expiresAt > now;
 
@@ -10,6 +10,7 @@ export class MemoryStore implements Store {
   private games = new Map<string, Game>();
   private clips = new Map<string, Clip>();
   private payments = new Map<string, Payment>();
+  private sales = new Map<string, ClipSale>();
 
   async getUser(id: string) {
     return this.users.get(id) ?? null;
@@ -157,6 +158,23 @@ export class MemoryStore implements Store {
   }
   async hasApprovedPayment(channelId: string, products: string[]) {
     return [...this.payments.values()].some((p) => p.channelId === channelId && p.status === 'approved' && products.includes(p.product));
+  }
+
+  async createClipSale(x: ClipSale) {
+    this.sales.set(x.id, { ...x });
+  }
+  async getClipSale(id: string) {
+    const x = this.sales.get(id);
+    return x ? { ...x } : null;
+  }
+  async updateClipSale(id: string, patch: Partial<Pick<ClipSale, 'status' | 'approvedAt'>>) {
+    const x = this.sales.get(id);
+    if (!x) return null;
+    Object.assign(x, patch);
+    return { ...x };
+  }
+  async listClipSalesByChannel(channelId: string, limit: number) {
+    return [...this.sales.values()].filter((x) => x.channelId === channelId).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
   }
 
   async close() {}

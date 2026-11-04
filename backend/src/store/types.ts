@@ -33,6 +33,9 @@ export interface Channel {
   planExpiresAt: number | null;
   /** "Jogos avulsos" comprados e ainda não usados. */
   gameCredits: number;
+  /** Pro: quem assiste paga para baixar o corte (prévia protegida). */
+  sellClips?: boolean;
+  clipPriceCents?: number;
   createdAt: number;
 }
 
@@ -96,6 +99,9 @@ export interface Clip {
   downloads: number;
   /** Plano grátis: o corte some depois desta data. null = para sempre. */
   expiresAt: number | null;
+  /** À venda: prévia com marca d'água e borrão; o vídeo limpo só após o Pix. */
+  previewKey?: string | null;
+  priceCents?: number | null;
   createdAt: number;
 }
 
@@ -118,6 +124,25 @@ export interface Payment {
   approvedAt: number | null;
   /** Benefício já entregue (evita entregar duas vezes). */
   fulfilled: boolean;
+  createdAt: number;
+}
+
+/** Compra de um corte por quem assiste (sem conta): o comprador guarda um token. */
+export interface ClipSale {
+  id: string;
+  clipId: string | null;
+  channelId: string;
+  amountCents: number;
+  /** Parte do Lance (o resto é do dono do canal). */
+  feeCents: number;
+  status: PaymentStatus;
+  provider: 'mercadopago' | 'fake';
+  providerId: string | null;
+  pixCopyPaste: string | null;
+  pixQrBase64: string | null;
+  buyerTokenHash: string;
+  expiresAt: number;
+  approvedAt: number | null;
   createdAt: number;
 }
 
@@ -166,6 +191,11 @@ export interface Store {
   hasApprovedPayment(channelId: string, products: string[]): Promise<boolean>;
   /** Marca como entregue; true só para quem marcou primeiro (atômico). */
   markPaymentFulfilled(id: string): Promise<boolean>;
+
+  createClipSale(s: ClipSale): Promise<void>;
+  getClipSale(id: string): Promise<ClipSale | null>;
+  updateClipSale(id: string, patch: Partial<Pick<ClipSale, 'status' | 'approvedAt'>>): Promise<ClipSale | null>;
+  listClipSalesByChannel(channelId: string, limit: number): Promise<ClipSale[]>;
 
   close(): Promise<void>;
 }

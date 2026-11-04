@@ -1,5 +1,7 @@
 package app.lance.camera
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -19,6 +21,9 @@ internal data class ScoreOverlay(
   /** Quem grava escolhe: nomes + placar e/ou tempo de jogo. */
   val showScore: Boolean,
   val showClock: Boolean,
+  /** Escudos dos times (arquivo no celular), opcionais. */
+  val homeLogo: String? = null,
+  val awayLogo: String? = null,
 ) {
   fun text(): String {
     val score = "${short(homeName)}  $home x $away  ${short(awayName)}"
@@ -44,21 +49,34 @@ internal data class ScoreOverlay(
     }
     val tw = textPaint.measureText(label)
     val pad = fs * 0.5f
-    val swatch = if (showScore) fs * 0.45f else 0f
-    val boxW = tw + pad * 2 + swatch * 2 + pad
+    val boxH = fs * 1.6f
+    val hLogo = if (showScore) logo(homeLogo) else null
+    val aLogo = if (showScore) logo(awayLogo) else null
+    // com escudo, o espaço da faixa de cor vira um quadrado do escudo
+    val hW = if (!showScore) 0f else if (hLogo != null) boxH - pad * 0.4f else fs * 0.45f
+    val aW = if (!showScore) 0f else if (aLogo != null) boxH - pad * 0.4f else fs * 0.45f
+    val boxW = tw + pad * 2 + hW + aW + pad
     val right = width - minOf(fs, (width - boxW) / 2f).coerceAtLeast(0f)
     val top = fs * 0.7f
-    val box = RectF(right - boxW, top, right, top + fs * 1.6f)
+    val box = RectF(right - boxW, top, right, top + boxH)
     canvas.drawRoundRect(box, fs * 0.3f, fs * 0.3f, bgPaint)
     if (showScore) {
       // faixas com as cores dos times, se houver
-      colorPaint.color = homeColor ?: Color.WHITE
-      canvas.drawRect(box.left + pad * 0.5f, box.top + pad * 0.4f, box.left + pad * 0.5f + swatch, box.bottom - pad * 0.4f, colorPaint)
-      colorPaint.color = awayColor ?: Color.WHITE
-      canvas.drawRect(box.right - pad * 0.5f - swatch, box.top + pad * 0.4f, box.right - pad * 0.5f, box.bottom - pad * 0.4f, colorPaint)
+      val hRect = RectF(box.left + pad * 0.5f, box.top + pad * 0.2f, box.left + pad * 0.5f + hW, box.bottom - pad * 0.2f)
+      val aRect = RectF(box.right - pad * 0.5f - aW, box.top + pad * 0.2f, box.right - pad * 0.5f, box.bottom - pad * 0.2f)
+      if (hLogo != null) canvas.drawBitmap(hLogo, null, fit(hLogo, hRect), logoPaint)
+      else {
+        colorPaint.color = homeColor ?: Color.WHITE
+        canvas.drawRect(hRect.left, box.top + pad * 0.4f, hRect.right, box.bottom - pad * 0.4f, colorPaint)
+      }
+      if (aLogo != null) canvas.drawBitmap(aLogo, null, fit(aLogo, aRect), logoPaint)
+      else {
+        colorPaint.color = awayColor ?: Color.WHITE
+        canvas.drawRect(aRect.left, box.top + pad * 0.4f, aRect.right, box.bottom - pad * 0.4f, colorPaint)
+      }
     }
     val baseline = box.centerY() - (textPaint.descent() + textPaint.ascent()) / 2
-    canvas.drawText(label, box.left + pad + swatch, baseline, textPaint)
+    canvas.drawText(label, box.left + pad + hW, baseline, textPaint)
   }
 
   companion object {
@@ -68,6 +86,31 @@ internal data class ScoreOverlay(
     }
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 0, 0, 0) }
     private val colorPaint = Paint()
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val logos = HashMap<String, Bitmap?>()
+
+    /** Escudo reduzido (até 160 px), lido uma vez por arquivo. */
+    private fun logo(path: String?): Bitmap? {
+      if (path.isNullOrBlank()) return null
+      return logos.getOrPut(path) {
+        runCatching {
+          val file = path.removePrefix("file://")
+          val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+          BitmapFactory.decodeFile(file, bounds)
+          var sample = 1
+          while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 160) sample *= 2
+          BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull()
+      }
+    }
+
+    /** Mantém a proporção do escudo dentro do quadrado. */
+    private fun fit(b: Bitmap, r: RectF): RectF {
+      val scale = minOf(r.width() / b.width, r.height() / b.height)
+      val w = b.width * scale
+      val h = b.height * scale
+      return RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
+    }
 
     private fun short(name: String) = if (name.length > 12) name.take(11) + "." else name
 
@@ -84,6 +127,8 @@ internal data class ScoreOverlay(
       awayColor = parseColor(m["awayColor"]),
       showScore = m["showScore"] as? Boolean ?: true,
       showClock = m["showClock"] as? Boolean ?: true,
+      homeLogo = m["homeLogo"] as? String,
+      awayLogo = m["awayLogo"] as? String,
     )
   }
 }

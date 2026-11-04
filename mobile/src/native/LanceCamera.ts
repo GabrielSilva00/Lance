@@ -34,9 +34,21 @@ export interface Overlay {
   clockText: string;
   period: number;
   sponsorText?: string;
+  /** Escudos (arquivo no celular). */
+  homeLogo?: string | null;
+  awayLogo?: string | null;
   /** Desligar os dois = vídeo limpo, sem nada por cima. */
   showScore: boolean;
   showClock: boolean;
+}
+
+export interface PauseOptions {
+  paused: boolean;
+  imageUri?: string | null;
+  title?: string;
+  subtitle?: string | null;
+  audio: 'silence' | 'mic' | 'file';
+  audioUri?: string | null;
 }
 
 export interface LanceCameraEvents {
@@ -46,6 +58,9 @@ export interface LanceCameraEvents {
   onError: (e: { message: string }) => void;
   /** Botão de volume ou controle Bluetooth de selfie apertado. */
   onRemoteCut: (e: { button: 'up' | 'down' }) => void;
+  /** Ouviu "Corta!" (ou "corta aí", "cortar"). */
+  onVoiceCut: (e: { text: string }) => void;
+  onVoiceState: (e: { state: 'listening' | 'off' | 'unavailable'; message?: string | null }) => void;
 }
 
 export interface LanceCameraModule {
@@ -66,6 +81,14 @@ export interface LanceCameraModule {
   getThermalState(): ThermalState;
   /** Liga/desliga o botão de volume (e controle Bluetooth) como CORTAR. */
   setVolumeCut(enabled: boolean): void;
+  /** Comando de voz "Corta!" (Android 13+), ouvindo o microfone da gravação. */
+  setVoiceCut(enabled: boolean): void;
+  /**
+   * Pausa a live e a gravação: a live mostra a imagem (com título) e toca a
+   * música, o som ambiente ou silêncio; o vídeo do jogo pula o intervalo.
+   * Devolve um aviso (ex.: música que não deu para tocar) ou null.
+   */
+  setPause(opts: PauseOptions): Promise<string | null>;
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]): { remove(): void };
 }
 
@@ -115,6 +138,12 @@ class SimulatedCamera implements LanceCameraModule {
     return 'nominal';
   }
   setVolumeCut() {}
+  async setPause() {
+    return null;
+  }
+  setVoiceCut(enabled: boolean) {
+    this.emit('onVoiceState', { state: enabled ? 'listening' : 'off' });
+  }
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]) {
     const set = this.listeners.get(event) ?? new Set();
     set.add(cb as Listener);

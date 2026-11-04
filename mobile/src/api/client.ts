@@ -92,6 +92,9 @@ export interface Channel {
   bio: string;
   watermarkEnabled: boolean;
   defaultClipSeconds: number;
+  /** Pro: vender os cortes (prévia protegida + Pix). */
+  sellClips?: boolean;
+  clipPriceCents?: number;
 }
 
 export interface User {
@@ -155,6 +158,25 @@ export interface Clip {
   videoUrl: string | null;
   thumbUrl: string | null;
   error: string | null;
+  /** À venda: locked=true para quem só vê a prévia. */
+  forSale?: { priceCents: number; locked: boolean } | null;
+  previewUrl?: string | null;
+}
+
+export interface Sales {
+  selling: boolean;
+  priceCents: number;
+  feePct: number;
+  count: number;
+  grossCents: number;
+  netCents: number;
+}
+
+export interface PlayerMatch {
+  clipId: string;
+  appears: boolean;
+  confidence: 'alta' | 'media' | 'baixa';
+  reason: string;
 }
 
 export interface Upload {
@@ -205,8 +227,12 @@ const remoteApi = {
   verifyCode: (destination: string, code: string, displayName?: string) =>
     req<{ token: string; user: User; channel: Channel }>('POST', '/v1/auth/otp/verify', { destination, code, displayName }),
   me: () => req<{ user: User; channel: Channel }>('GET', '/v1/me'),
-  updateChannel: (patch: Partial<Pick<Channel, 'name' | 'bio' | 'handle' | 'watermarkEnabled' | 'defaultClipSeconds'>>) =>
+  updateChannel: (patch: Partial<Pick<Channel, 'name' | 'bio' | 'handle' | 'watermarkEnabled' | 'defaultClipSeconds' | 'sellClips' | 'clipPriceCents'>>) =>
     req<Channel>('PATCH', '/v1/me/channel', patch),
+  mySales: () => req<Sales>('GET', '/v1/me/sales'),
+  /** IA: cortes em que o jogador da foto aparece (Pro). */
+  findPlayer: (b: { photoBase64: string; photoType: 'image/jpeg' | 'image/png' | 'image/webp'; hint?: string; gameId?: string }) =>
+    req<{ checked: number; matches: PlayerMatch[] }>('POST', '/v1/me/ai/find-player', b, 180_000),
   myGames: () => req<{ games: Game[] }>('GET', '/v1/me/games'),
   channel: (handle: string) => req<{ channel: Channel; games: Game[]; clips: Clip[] }>('GET', `/v1/channels/${handle}`),
   createGame: (g: {

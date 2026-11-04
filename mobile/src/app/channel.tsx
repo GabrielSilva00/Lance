@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Image, Pressable, Share, Text, View } from 'react-native';
-import { api, getApiUrl, type Clip } from '../api/client';
+import { Alert, FlatList, Image, Pressable, Share, Switch, Text, View } from 'react-native';
+import { api, formatBRL, getApiUrl, type Clip, type Sales } from '../api/client';
 import { Avatar, Button, Card, Icon, Screen, styles } from '../components/ui';
+import { offerUpgrade } from '../state/checkout';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
@@ -20,6 +21,11 @@ function ClipTile({ clip }: { clip: Clip }) {
     <Pressable style={({ pressed }) => [{ flex: 1, marginVertical: 6 }, pressed && { opacity: 0.7 }]} onPress={() => router.push(`/clip/${clip.id}`)}>
       <View style={{ borderRadius: 6, overflow: 'hidden', backgroundColor: colors.surface }}>
         <View>
+          {clip.forSale && (
+            <View style={{ position: 'absolute', left: 6, top: 6, zIndex: 2, backgroundColor: colors.accent, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 2 }}>
+              <Text style={{ color: colors.accentInk, fontFamily: fonts.heading, fontSize: 12 }}>{formatBRL(clip.forSale.priceCents)}</Text>
+            </View>
+          )}
           {clip.thumbUrl ? (
             <Image source={{ uri: clip.thumbUrl }} style={{ aspectRatio: 16 / 9 }} />
           ) : (
@@ -46,14 +52,27 @@ function ClipTile({ clip }: { clip: Clip }) {
 }
 
 export default function ChannelScreen() {
-  const { channel, signOut, offline } = useSession();
+  const { channel, signOut, offline, setChannel } = useSession();
   const [clips, setClips] = useState<Clip[]>([]);
+  const [sales, setSales] = useState<Sales | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      if (channel) api.channel(channel.handle).then((r) => setClips(r.clips)).catch(() => {});
-    }, [channel]),
+      if (!channel) return;
+      api.channel(channel.handle).then((r) => setClips(r.clips)).catch(() => {});
+      if (!offline) api.mySales().then(setSales).catch(() => {});
+    }, [channel, offline]),
   );
+
+  const setSelling = async (patch: { sellClips?: boolean; clipPriceCents?: number }) => {
+    try {
+      const c = await api.updateChannel(patch);
+      setChannel({ ...channel!, ...c });
+      setSales((s) => (s ? { ...s, selling: c.sellClips ?? false, priceCents: c.clipPriceCents ?? s.priceCents } : s));
+    } catch (e) {
+      if (!offerUpgrade(e)) Alert.alert('Não deu para salvar', (e as Error).message);
+    }
+  };
 
   if (!channel) return <Screen>{null}</Screen>;
   const url = `${getApiUrl()}/c/${channel.handle}`;
@@ -82,6 +101,43 @@ export default function ChannelScreen() {
             </Card>
             {!offline && (
               <Button title="Compartilhar canal" icon="share-social-outline" variant="soft" onPress={() => Share.share({ message: `Melhores momentos do ${channel.name}: ${url}` })} />
+            )}
+            {!offline && (
+              <Button title="Achar jogador (IA)" icon="sparkles-outline" variant="ghost" onPress={() => router.push('/find-player')} />
+            )}
+            {!offline && sales && (
+              <Card style={{ marginTop: 10 }}>
+                <View style={[styles.row, { justifyContent: 'space-between' }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.sectionTitle, { fontSize: 16 }]}>Vender cortes · Pro</Text>
+                    <Text style={styles.small}>Quem abre o link vê a prévia com marca d’água e paga no Pix para baixar.</Text>
+                  </View>
+                  <Switch
+                    value={sales.selling}
+                    onValueChange={(v) => void setSelling({ sellClips: v })}
+                    trackColor={{ true: colors.accent, false: colors.surface2 }}
+                    thumbColor={sales.selling ? colors.accentInk : colors.muted}
+                  />
+                </View>
+                {sales.selling && (
+                  <>
+                    <View style={[styles.row, { marginTop: 10, flexWrap: 'wrap' }]}>
+                      {[300, 500, 800, 1000].map((p) => (
+                        <Pressable
+                          key={p}
+                          onPress={() => void setSelling({ clipPriceCents: p })}
+                          style={{ paddingHorizontal: 12, height: 36, borderRadius: 4, justifyContent: 'center', borderWidth: 1, borderColor: p === sales.priceCents ? colors.accent : colors.line }}
+                        >
+                          <Text style={{ color: p === sales.priceCents ? colors.accent : colors.fg, fontFamily: fonts.heading, fontSize: 16 }}>{formatBRL(p)}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Text style={[styles.small, { marginTop: 10 }]}>
+                      {sales.count} vendas · {formatBRL(sales.netCents)} para você (o Lance fica com {sales.feePct}%). Repasse por Pix.
+                    </Text>
+                  </>
+                )}
+              </Card>
             )}
             <Text style={[styles.sectionTitle, { marginTop: 16 }]}>Melhores momentos</Text>
           </View>

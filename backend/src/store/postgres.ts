@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
 import { DEFAULT_DISPLAY, DEFAULT_MODE, DEFAULT_ORIENTATION } from '../domain/display.js';
-import type { Channel, Clip, Game, OtpRecord, Payment, Store, User } from './types.js';
+import type { Channel, Clip, ClipSale, Game, OtpRecord, Payment, Store, User } from './types.js';
 
 type Row = Record<string, unknown>;
 
@@ -19,6 +19,8 @@ const CHANNEL_COLS = {
   plan: 'plan',
   planExpiresAt: 'plan_expires_at',
   gameCredits: 'game_credits',
+  sellClips: 'sell_clips',
+  clipPriceCents: 'clip_price_cents',
 } as const;
 
 const GAME_COLS = {
@@ -63,6 +65,8 @@ const CLIP_COLS = {
   readyAt: 'ready_at',
   downloads: 'downloads',
   expiresAt: 'expires_at',
+  previewKey: 'preview_key',
+  priceCents: 'price_cents',
 } as const;
 
 const PAYMENT_COLS = {
@@ -89,6 +93,8 @@ function toChannel(r: Row): Channel {
     plan: (r.plan as Channel['plan']) ?? 'free',
     planExpiresAt: numOrNull(r.plan_expires_at),
     gameCredits: num(r.game_credits ?? 0),
+    sellClips: Boolean(r.sell_clips ?? false),
+    clipPriceCents: num(r.clip_price_cents ?? 500),
     createdAt: num(r.created_at),
   };
 }
@@ -144,6 +150,8 @@ function toClip(r: Row): Clip {
     readyAt: numOrNull(r.ready_at),
     downloads: num(r.downloads),
     expiresAt: numOrNull(r.expires_at),
+    previewKey: (r.preview_key as string | null) ?? null,
+    priceCents: numOrNull(r.price_cents),
     createdAt: num(r.created_at),
   };
 }
@@ -405,9 +413,50 @@ export class PostgresStore implements Store {
     return r.rowCount! > 0;
   }
 
+  async createClipSale(x: ClipSale) {
+    await this.pool.query(
+      `INSERT INTO clip_sales (id, clip_id, channel_id, amount_cents, fee_cents, status, provider, provider_id, pix_copy_paste,
+         pix_qr_base64, buyer_token_hash, expires_at, approved_at, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [x.id, x.clipId, x.channelId, x.amountCents, x.feeCents, x.status, x.provider, x.providerId, x.pixCopyPaste,
+        x.pixQrBase64, x.buyerTokenHash, x.expiresAt, x.approvedAt, x.createdAt],
+    );
+  }
+  async getClipSale(id: string) {
+    return this.one('SELECT * FROM clip_sales WHERE id = $1', [id], toClipSale);
+  }
+  async updateClipSale(id: string, patch: Partial<Pick<ClipSale, 'status' | 'approvedAt'>>) {
+    const { sql, values } = buildSet(patch, { status: 'status', approvedAt: 'approved_at' });
+    if (!sql) return this.getClipSale(id);
+    return this.one(`UPDATE clip_sales SET ${sql} WHERE id = $1 RETURNING *`, [id, ...values], toClipSale);
+  }
+  async listClipSalesByChannel(channelId: string, limit: number) {
+    const r = await this.pool.query('SELECT * FROM clip_sales WHERE channel_id = $1 ORDER BY created_at DESC LIMIT $2', [channelId, limit]);
+    return r.rows.map(toClipSale);
+  }
+
   async close() {
     await this.pool.end();
   }
+}
+
+function toClipSale(r: Row): ClipSale {
+  return {
+    id: r.id as string,
+    clipId: (r.clip_id as string | null) ?? null,
+    channelId: r.channel_id as string,
+    amountCents: num(r.amount_cents),
+    feeCents: num(r.fee_cents),
+    status: r.status as ClipSale['status'],
+    provider: r.provider as ClipSale['provider'],
+    providerId: (r.provider_id as string | null) ?? null,
+    pixCopyPaste: (r.pix_copy_paste as string | null) ?? null,
+    pixQrBase64: (r.pix_qr_base64 as string | null) ?? null,
+    buyerTokenHash: r.buyer_token_hash as string,
+    expiresAt: num(r.expires_at),
+    approvedAt: numOrNull(r.approved_at),
+    createdAt: num(r.created_at),
+  };
 }
 
 function toUser(r: Row): User {

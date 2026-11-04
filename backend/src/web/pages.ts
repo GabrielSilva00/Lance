@@ -142,6 +142,41 @@ async function clipGrid(ctx: Ctx, clips: Clip[]): Promise<string> {
     .join('')}</div>`;
 }
 
+function brl(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+/** Corte à venda: a prévia acima; aqui o Pix para baixar o vídeo limpo. */
+function buyBox(clipId: string, priceCents: number, pin: string | null): string {
+  return `<div id="comprar" class="buy" data-clip="${esc(clipId)}" data-pin="${esc(pin ?? '')}">
+<p class="muted">Você está vendo uma prévia. O vídeo completo, sem marca d'água e em alta qualidade, sai por <b>${esc(brl(priceCents))}</b> no Pix.</p>
+<button class="btn" id="buy-btn" type="button">${icon('download')} Comprar e baixar · ${esc(brl(priceCents))}</button>
+<div id="buy-pix" hidden>
+  <img id="buy-qr" alt="QR Code do Pix" style="width:220px;height:220px;background:#fff;border-radius:8px;padding:6px">
+  <p class="muted">Abra o app do banco e pague com o QR ou com o código abaixo. A página libera o download sozinha.</p>
+  <textarea id="buy-code" readonly rows="3" style="width:100%"></textarea>
+  <button class="btn secondary" id="buy-copy" type="button">Copiar código Pix</button>
+  <button class="btn secondary" id="buy-dev" type="button" hidden>Simular pagamento (teste)</button>
+</div>
+<a class="btn" id="buy-dl" hidden download>${icon('download')} Baixar vídeo (MP4)</a>
+<p class="muted" id="buy-msg"></p>
+</div>`;
+}
+
+/** Compra sem conta: o token fica no navegador e libera o download depois. */
+const BUY_SCRIPT = `<script>(()=>{const box=document.getElementById('comprar');if(!box)return;const id=box.dataset.clip,pin=box.dataset.pin,K='lance.buy.'+id;
+const $=s=>document.getElementById(s),msg=t=>$('buy-msg').textContent=t;let st=null;try{st=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}
+const h=pin?{'x-game-pin':pin,'content-type':'application/json'}:{'content-type':'application/json'};
+function show(s){if(s.status==='approved'&&s.downloadUrl){$('buy-pix').hidden=true;$('buy-btn').hidden=true;const a=$('buy-dl');a.href=s.downloadUrl;a.hidden=false;msg('Pagamento confirmado. Obrigado!');return true}
+if(s.status==='pending'&&s.pix){$('buy-btn').hidden=true;$('buy-pix').hidden=false;$('buy-qr').src='data:image/png;base64,'+s.pix.qrBase64;$('buy-code').value=s.pix.copyPaste;$('buy-dev').hidden=s.provider!=='fake';msg('Aguardando o pagamento…');return false}
+if(s.status!=='pending'){localStorage.removeItem(K);st=null;$('buy-pix').hidden=true;$('buy-btn').hidden=false;msg('O Pix expirou ou foi cancelado. Gere outro.')}return true}
+async function poll(){if(!st)return;try{const r=await fetch('/v1/clip-sales/'+st.id+'?token='+encodeURIComponent(st.token));if(r.ok&&show(await r.json()))return}catch(e){}setTimeout(poll,3000)}
+$('buy-btn').onclick=async()=>{msg('Gerando o Pix…');const r=await fetch('/v1/clips/'+id+'/purchase',{method:'POST',headers:h,body:'{}'});const j=await r.json();if(!r.ok){msg(j.error||'Não deu para gerar o Pix.');return}
+st={id:j.sale.id,token:j.token};localStorage.setItem(K,JSON.stringify(st));show(j.sale);setTimeout(poll,3000)};
+$('buy-copy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText($('buy-code').value);msg('Código copiado.')};
+$('buy-dev').onclick=async()=>{await fetch('/v1/clip-sales/'+st.id+'/dev-approve?token='+encodeURIComponent(st.token),{method:'POST'});poll()};
+if(st)poll();})()</script>`;
+
 function pinForm(action: string): string {
   return `<h1>Jogo privado</h1><p class="muted">Peça o PIN para quem está transmitindo.</p>
 <form method="get" action="${esc(action)}"><input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="off" required>
@@ -185,14 +220,15 @@ export function registerPages(app: FastifyInstance, ctx: Ctx) {
         ? `<video${portrait} src="${esc(v.videoUrl)}" poster="${esc(v.thumbUrl ?? '')}" controls playsinline preload="metadata"></video>
 <h1>${esc(clip.title)}</h1>
 <div class="meta"><a class="pill" href="/j/${esc(game.id)}${pinQ}">${esc(game.title)}</a>${clip.durationSec ? `<span class="pill">${Math.round(clip.durationSec)} s</span>` : ''}</div>
-<a class="btn" href="/v1/clips/${esc(clip.id)}/download${pinQ}" download>${icon('download')} Baixar vídeo (MP4)</a>
+${v.forSale?.locked ? buyBox(clip.id, v.forSale.priceCents, pin ?? null) : `<a class="btn" href="/v1/clips/${esc(clip.id)}/download${pinQ}" download>${icon('download')} Baixar vídeo (MP4)</a>`}
 ${game.visibility === 'public' ? `<a class="btn secondary" href="${esc(whatsappLink(clip.title, url))}">${icon('whatsapp')} Enviar no WhatsApp</a>` : ''}`
         : `<h1>${esc(clip.title)}</h1><p class="muted">${clip.status === 'failed' ? 'Não foi possível gerar este corte.' : 'Gerando o corte… a página atualiza sozinha.'}</p>`;
+    const buyJs = v.forSale?.locked ? BUY_SCRIPT : '';
     const refresh = clip.status === 'pending' || clip.status === 'processing' ? '<script>setTimeout(()=>location.reload(),2000)</script>' : '';
     return html(
       reply,
       200,
-      layout({ title: clip.title, description: game.title, image: v.thumbUrl, video: v.videoUrl, url }, body, refresh),
+      layout({ title: clip.title, description: game.title, image: v.thumbUrl, video: v.forSale?.locked ? null : v.videoUrl, url }, body, refresh + buyJs),
     );
   });
 

@@ -12,6 +12,13 @@ export interface RecorderPrefs {
   livePlatform: LivePlatform;
   /** Botão de volume / controle Bluetooth corta. */
   volumeCut: boolean;
+  /** Comando de voz "Corta!". */
+  voiceCut: boolean;
+  /** Botões opcionais na tela de gravação (o essencial sempre aparece). */
+  showTags: boolean;
+  showMissed: boolean;
+  /** Já viu o aviso "dá para ligar mais botões em Ajustes". */
+  extrasHintSeen: boolean;
 }
 
 const KEY = 'lance.prefs';
@@ -22,7 +29,11 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   sport: 'futsal',
   mode: 'record',
   livePlatform: 'youtube',
-  volumeCut: true,
+  volumeCut: false,
+  voiceCut: false,
+  showTags: false,
+  showMissed: false,
+  extrasHintSeen: false,
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {
@@ -38,4 +49,15 @@ export async function loadPrefs(): Promise<RecorderPrefs> {
 export async function savePrefs(p: Partial<RecorderPrefs>): Promise<void> {
   const cur = await loadPrefs();
   await SecureStore.setItemAsync(KEY, JSON.stringify({ ...cur, ...p })).catch(() => {});
+}
+
+const ONBOARD_KEY = 'lance.onboarded';
+
+/** Já passou pelo passo a passo de boas-vindas? */
+export async function isOnboarded(): Promise<boolean> {
+  return (await SecureStore.getItemAsync(ONBOARD_KEY).catch(() => null)) === '1';
+}
+
+export async function setOnboarded(): Promise<void> {
+  await SecureStore.setItemAsync(ONBOARD_KEY, '1').catch(() => {});
 }
