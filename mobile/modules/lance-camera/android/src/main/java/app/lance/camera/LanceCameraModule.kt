@@ -137,7 +137,14 @@ class LanceCameraModule : Module() {
         subtitle = opts["subtitle"] as? String,
         audio = opts["audio"] as? String ?: "silence",
         audioUri = opts["audioUri"] as? String,
+        record = opts["record"] as? Boolean ?: false,
       ) { warning -> promise.resolve(warning) }
+    }
+
+    // Câmera traseira <-> frontal. Devolve "front" ou "back".
+    AsyncFunction("switchCamera") { promise: Promise ->
+      val s = CameraRegistry.session
+      if (s == null) promise.resolve("back") else s.switchCamera { facing -> promise.resolve(facing) }
     }
 
     Function("setMicMuted") { muted: Boolean ->

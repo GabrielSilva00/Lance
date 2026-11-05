@@ -5,6 +5,7 @@ import { api, formatBRL, type MyPlan, type ProductId } from '../api/client';
 import { Button, Card, Icon, Pill, Screen, styles } from '../components/ui';
 import { startCheckout } from '../state/checkout';
 import { COMPARISON, toMyPlan } from '../state/plan';
+import { IS_RELEASE } from '../lib/build';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
@@ -43,8 +44,13 @@ export default function Plans() {
   const month = price('pro_month')?.priceCents ?? 1990;
   const year = price('pro_year')?.priceCents ?? 17900;
   const buy = async (product: ProductId) => {
+    if (offline && account && IS_RELEASE) {
+      // versão da loja: a cobrança é pelo Google Play (ver docs/15-lancamento.md)
+      Alert.alert('Assinatura em breve', 'A assinatura pelo Google Play chega na próxima atualização. Enquanto isso, aproveite o plano Grátis.');
+      return;
+    }
     if (offline && account) {
-      // sem servidor ainda não há Pix: ativa o Pro de demonstração
+      // APK de teste sem servidor: ativa o Pro de demonstração
       const days = product === 'pro_year' ? 365 : 30;
       Alert.alert('Pagamento de teste', `O Pix precisa do servidor. Ativar o Pro de teste por ${days} dias?`, [
         { text: 'Cancelar', style: 'cancel' },

@@ -278,7 +278,7 @@ function Recorder({ game }: { game: Game }) {
     };
   }, [buttons.voiceCut]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------- pausa: a live mostra a tela de intervalo, o vídeo pula o trecho ----------
+  // ---------- pausa: a live e o vídeo do jogo mostram a tela de intervalo (com a narração) ----------
   const [pause, setPause] = useState<PauseSettings>(DEFAULT_PAUSE);
   const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [pauseBusy, setPauseBusy] = useState(false);
@@ -297,10 +297,11 @@ function Recorder({ game }: { game: Game }) {
         subtitle: p.subtitle || scoreLine,
         audio: p.audio,
         audioUri: p.audioUri,
+        record: true, // o intervalo fica no vídeo do jogo
       });
       if (warning) toast.show(warning, 'error');
       setPausedAt(on ? (pausedAt ?? Date.now()) : null);
-      if (on && pausedAt == null) toast.show(r.liveState === 'live' ? 'Live pausada: quem assiste vê a tela de intervalo' : 'Gravação pausada', 'info');
+      if (on && pausedAt == null) toast.show(r.liveState === 'live' ? 'Intervalo: quem assiste vê a tela de intervalo' : 'Intervalo: o vídeo grava esta tela', 'info');
     } catch (e) {
       toast.show((e as Error).message, 'error');
     } finally {
@@ -378,6 +379,22 @@ function Recorder({ game }: { game: Game }) {
     setMicMuted(next);
     LanceCamera.setMicMuted?.(next);
     toast.show(next ? 'Microfone bloqueado: sem som no vídeo e na live' : 'Microfone ligado', next ? 'error' : 'ok');
+  };
+
+  // Inverter a câmera (traseira <-> frontal): a gravação e a live continuam.
+  const [flipping, setFlipping] = useState(false);
+  const flipCamera = async () => {
+    if (flipping || !LanceCamera.switchCamera) return;
+    setFlipping(true);
+    try {
+      const facing = await LanceCamera.switchCamera();
+      void Haptics.selectionAsync().catch(() => {});
+      toast.show(facing === 'front' ? 'Câmera da frente' : 'Câmera de trás', 'info');
+    } catch (e) {
+      toast.show((e as Error).message, 'error');
+    } finally {
+      setFlipping(false);
+    }
   };
 
   // Música da abertura/intervalo também toca no celular de quem grava (para saber o que a live está ouvindo).
@@ -560,6 +577,7 @@ function Recorder({ game }: { game: Game }) {
             )}
           </View>
           {buttons.showMissed && <SquareButton icon="play-back" label="Perdi o lance" onPress={() => setMissedOpen(true)} />}
+          <SquareButton icon="camera-reverse-outline" label="Inverter a câmera" onPress={() => void flipCamera()} />
           <SquareButton icon={micMuted ? 'mic-off' : 'mic'} label={micMuted ? 'Ligar o microfone' : 'Desligar o microfone'} active={micMuted} onPress={toggleMic} />
           <SquareButton icon="pause" label="Pausar" onPress={() => void applyPause(true)} />
           <SquareButton icon="options-outline" label="Ajustes" onPress={() => setSettingsOpen(true)} />
@@ -1254,7 +1272,7 @@ function PausedOverlay(p: {
   const win = useWindowDimensions();
   // prévia 16:9 que cabe em pé e deitado
   const previewW = Math.min(win.width - 40, win.height * 0.36 * (16 / 9));
-  const audio = p.pause.audio === 'file' ? `♪ ${p.pause.audioName ?? 'Música'}` : p.pause.audio === 'mic' ? 'Som ambiente' : 'Sem som';
+  const audio = p.pause.audio === 'file' ? `♪ ${p.pause.audioName ?? 'Música'}` : p.pause.audio === 'mic' ? 'Microfone ligado' : 'Sem som';
   return (
     <View style={[StyleSheet.absoluteFill, s.paused, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
       <View style={[s.pausedPreview, { width: previewW }]}>
@@ -1275,7 +1293,7 @@ function PausedOverlay(p: {
           </Text>
         </View>
       </View>
-      <Text style={s.pausedHint}>{p.live ? 'Quem assiste a live vê esta tela.' : 'O vídeo do jogo não grava enquanto está pausado.'}</Text>
+      <Text style={s.pausedHint}>{p.live ? 'Quem assiste a live vê esta tela. O intervalo também fica no vídeo do jogo.' : 'O intervalo fica no vídeo do jogo.'}</Text>
       <View style={{ flex: 1 }} />
       <Pressable onPress={p.onResume} disabled={p.busy} style={({ pressed }) => [s.resume, pressed && s.pressed]}>
         {p.busy ? <ActivityIndicator color={colors.accentInk} /> : <Icon name="play" size={22} color={colors.accentInk} />}

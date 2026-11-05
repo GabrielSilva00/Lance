@@ -91,6 +91,17 @@ export default function SignUp() {
         </View>
       )}
 
+      <Text style={[styles.small, { textAlign: 'center', marginBottom: 12 }]}>
+        Ao criar a conta, você aceita os{' '}
+        <Text style={{ color: colors.accent }} onPress={() => router.push({ pathname: '/legal', params: { doc: 'termos' } })}>
+          Termos de uso
+        </Text>{' '}
+        e a{' '}
+        <Text style={{ color: colors.accent }} onPress={() => router.push({ pathname: '/legal', params: { doc: 'privacidade' } })}>
+          Política de privacidade
+        </Text>
+        .
+      </Text>
       <Button title="Criar conta" big onPress={submit} loading={busy} disabled={!ready} />
       <Button title="Já tenho conta" variant="text" onPress={() => router.back()} />
     </Screen>

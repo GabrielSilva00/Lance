@@ -3,13 +3,16 @@
  *
  * - Senha nunca fica em texto: guardamos SHA-256(sal + senha).
  * - Teste grátis do Pro (7 dias) uma vez por CPF e por e-mail. A lista de quem
- *   já usou o teste continua mesmo se a conta for apagada. ATENÇÃO: aqui a
+ *   já usou o teste guarda só o hash (não dá para ler o CPF nem o e-mail) e
+ *   continua mesmo se a conta for apagada. ATENÇÃO: aqui a
  *   checagem vale só para este celular; para valer de verdade (em qualquer
  *   aparelho) ela precisa ir para o servidor.
- * - Três contas de demonstração já vêm criadas (ver DEMO_ACCOUNTS).
+ * - Três contas de demonstração já vêm criadas no APK de teste (DEMO_ACCOUNTS).
+ *   Na versão da loja elas não existem.
  */
 import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
+import { SHOW_TEST_TOOLS } from '../lib/build';
 import { isValidCpf, isValidEmail, normEmail, onlyDigits } from '../lib/cpf';
 
 export type AccountRole = 'creator' | 'viewer';
@@ -37,7 +40,7 @@ export interface Account {
 interface Db {
   version: 1;
   accounts: Account[];
-  /** Quem já usou o teste grátis (para não repetir). */
+  /** Quem já usou o teste grátis (para não repetir): hash do e-mail e do CPF. */
   trialUsed: { emails: string[]; cpfs: string[] };
 }
 
@@ -55,6 +58,9 @@ const dbFile = () => new File(Paths.document, 'contas.json');
 
 const newId = () => Crypto.randomUUID();
 const hash = (salt: string, password: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${password}`);
+/** Marca de "já usou o teste" sem guardar o dado em texto. */
+const trialKey = (value: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `lance-trial:${value}`);
+const isHashed = (v: string) => /^[0-9a-f]{64}$/.test(v);
 
 export { formatCpf, isValidCpf, isValidEmail, normEmail, onlyDigits } from '../lib/cpf';
 
@@ -63,7 +69,8 @@ let cache: Db | null = null;
 async function seed(): Promise<Db> {
   const now = Date.now();
   const accounts: Account[] = [];
-  for (const d of DEMO_ACCOUNTS) {
+  const demos = SHOW_TEST_TOOLS ? DEMO_ACCOUNTS : [];
+  for (const d of demos) {
     const salt = newId();
     accounts.push({
       id: `demo-${d.email.split('@')[0]}`,
@@ -80,7 +87,7 @@ async function seed(): Promise<Db> {
       demo: true,
     });
   }
-  return { version: 1, accounts, trialUsed: { emails: DEMO_ACCOUNTS.map((d) => d.email), cpfs: [] } };
+  return { version: 1, accounts, trialUsed: { emails: await Promise.all(demos.map((d) => trialKey(d.email))), cpfs: [] } };
 }
 
 async function load(): Promise<Db> {
@@ -88,7 +95,15 @@ async function load(): Promise<Db> {
   const f = dbFile();
   try {
     if (f.exists) {
-      cache = JSON.parse(await f.text()) as Db;
+      const db = JSON.parse(await f.text()) as Db;
+      // versões antigas guardavam o e-mail e o CPF em texto: troca pelo hash
+      const plain = [...db.trialUsed.emails, ...db.trialUsed.cpfs].some((v) => !isHashed(v));
+      if (plain) {
+        const h = (v: string) => (isHashed(v) ? v : trialKey(v));
+        db.trialUsed = { emails: await Promise.all(db.trialUsed.emails.map(h)), cpfs: await Promise.all(db.trialUsed.cpfs.map(h)) };
+        save(db);
+      }
+      cache = db;
       return cache;
     }
   } catch {
@@ -130,7 +145,9 @@ export async function signUp(input: SignUpInput): Promise<{ account: Account; tr
   if (cpf && db.accounts.some((a) => a.cpf === cpf)) throw new AccountError('Já existe uma conta com esse CPF.');
 
   // teste grátis: só quem grava, e uma vez por e-mail e por CPF
-  const usedBefore = db.trialUsed.emails.includes(email) || (cpf !== '' && db.trialUsed.cpfs.includes(cpf));
+  const emailKey = await trialKey(email);
+  const cpfKey = cpf ? await trialKey(cpf) : '';
+  const usedBefore = db.trialUsed.emails.includes(emailKey) || (cpfKey !== '' && db.trialUsed.cpfs.includes(cpfKey));
   const trial = input.role === 'creator' && !usedBefore;
   const now = Date.now();
   const salt = newId();
@@ -146,7 +163,7 @@ export async function signUp(input: SignUpInput): Promise<{ account: Account; tr
     trialEndsAt: trial ? now + TRIAL_DAYS * DAY : null,
     proUntil: null,
   };
-  const trialUsed = trial ? { emails: [...db.trialUsed.emails, email], cpfs: cpf ? [...db.trialUsed.cpfs, cpf] : db.trialUsed.cpfs } : db.trialUsed;
+  const trialUsed = trial ? { emails: [...db.trialUsed.emails, emailKey], cpfs: cpfKey ? [...db.trialUsed.cpfs, cpfKey] : db.trialUsed.cpfs } : db.trialUsed;
   save({ ...db, accounts: [...db.accounts, account], trialUsed });
   return { account, trial };
 }
@@ -177,4 +194,16 @@ export async function resetDemoAccounts(): Promise<void> {
   const db = await load();
   const fresh = await seed();
   save({ ...db, accounts: [...fresh.accounts, ...db.accounts.filter((a) => !a.demo)] });
+}
+
+/**
+ * Exclui a conta (pede a senha). Some nome, e-mail, CPF e senha; fica só o
+ * hash de "já usou o teste grátis".
+ */
+export async function deleteAccount(id: string, password: string): Promise<void> {
+  const db = await load();
+  const a = db.accounts.find((x) => x.id === id);
+  if (!a) return;
+  if ((await hash(a.salt, password)) !== a.passwordHash) throw new AccountError('Senha errada.');
+  save({ ...db, accounts: db.accounts.filter((x) => x.id !== id) });
 }

@@ -115,7 +115,7 @@ export const TUTORIAL: TutorialStep[] = [
     id: 'pausa',
     name: 'Pausar',
     title: 'Intervalo? Pause.',
-    text: 'Toque em ⏸ no topo. Quem assiste a live vê uma tela de intervalo (sua imagem ou a do Lance, com o placar) e ouve a música que você escolher, o som ambiente ou silêncio. O vídeo do jogo pula esse trecho. Toque em CONTINUAR para voltar.',
+    text: 'Toque em ⏸ no topo. Quem assiste a live vê uma tela de intervalo (sua imagem ou a do Lance, com o placar) e ouve a música que você escolher, o microfone (para narrar) ou silêncio. O intervalo também fica no vídeo do jogo, com a sua narração. Toque em CONTINUAR para voltar.',
     tips: ['A imagem, o texto e a música ficam salvos para os próximos jogos.', 'Música com direitos autorais pode derrubar a live: prefira músicas livres.'],
     visual: 'pause',
     essential: true,

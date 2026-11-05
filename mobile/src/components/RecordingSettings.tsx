@@ -99,7 +99,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
       <Text style={[st.label, { marginTop: 18 }]}>SOM</Text>
       <View style={[st.inline, { flexWrap: 'wrap' }]}>
         {audioOpt('silence', 'Silêncio')}
-        {audioOpt('mic', 'Som ambiente')}
+        {audioOpt('mic', 'Microfone (narração)')}
         {audioOpt('file', locked ? 'Música do celular · PRO' : 'Música do celular')}
       </View>
       {p.pause.audio === 'file' && (

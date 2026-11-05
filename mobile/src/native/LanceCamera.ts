@@ -49,6 +49,8 @@ export interface PauseOptions {
   subtitle?: string | null;
   audio: 'silence' | 'mic' | 'file';
   audioUri?: string | null;
+  /** true = o vídeo do jogo grava a tela de pausa (intervalo); false = pula (abertura). */
+  record?: boolean;
 }
 
 export interface LanceCameraEvents {
@@ -91,10 +93,12 @@ export interface LanceCameraModule {
   setMicMuted(muted: boolean): void;
   /**
    * Pausa a live e a gravação: a live mostra a imagem (com título) e toca a
-   * música, o som ambiente ou silêncio; o vídeo do jogo pula o intervalo.
+   * música, o microfone (narração) ou silêncio. Com record, o vídeo do jogo grava o intervalo.
    * Devolve um aviso (ex.: música que não deu para tocar) ou null.
    */
   setPause(opts: PauseOptions): Promise<string | null>;
+  /** Troca a câmera (traseira <-> frontal) sem parar a gravação nem a live. */
+  switchCamera?(): Promise<'front' | 'back'>;
   /** Texto da notificação fixa que mantém a gravação/live em segundo plano. */
   setRecordingNotification?(title: string, text: string): void;
   /** Abre o Story do Instagram com o vídeo. "opened" ou "no_instagram". */
@@ -152,6 +156,11 @@ class SimulatedCamera implements LanceCameraModule {
   }
   setVolumeCut() {}
   setMicMuted() {}
+  private facing: 'front' | 'back' = 'back';
+  async switchCamera() {
+    this.facing = this.facing === 'back' ? 'front' : 'back';
+    return this.facing;
+  }
   async setPause() {
     return null;
   }

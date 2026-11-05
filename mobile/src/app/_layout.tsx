@@ -5,12 +5,31 @@ import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
 import { BarlowCondensed_800ExtraBold_Italic } from '@expo-google-fonts/barlow-condensed/800ExtraBold_Italic';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '../state/session';
 import { colors, fonts, themeMode } from '../theme';
+
+/** Se uma tela quebrar, mostra uma saída em vez de fechar o app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
+      <Text style={{ color: colors.fg, fontSize: 22, fontWeight: '700' }}>Algo deu errado</Text>
+      <Text style={{ color: colors.muted, fontSize: 15 }}>Seus jogos e cortes continuam salvos. Tente de novo.</Text>
+      <Text style={{ color: colors.faint, fontSize: 12 }} numberOfLines={3}>
+        {error.message}
+      </Text>
+      <Pressable onPress={() => void retry()} style={{ backgroundColor: colors.accent, borderRadius: 8, padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: colors.accentInk, fontSize: 16, fontWeight: '700' }}>TENTAR DE NOVO</Text>
+      </Pressable>
+      <Pressable onPress={() => router.replace('/')} style={{ padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: colors.fg, fontSize: 15 }}>Voltar ao início</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -52,6 +71,8 @@ export default function RootLayout() {
           <Stack.Screen name="help" options={{ title: 'COMO USAR' }} />
           <Stack.Screen name="settings" options={{ title: 'AJUSTES DA GRAVAÇÃO' }} />
           <Stack.Screen name="profile" options={{ title: 'PERFIL' }} />
+          <Stack.Screen name="legal" options={{ title: 'PRIVACIDADE' }} />
+          <Stack.Screen name="delete-account" options={{ title: 'EXCLUIR CONTA' }} />
         </Stack>
       </SessionProvider>
     </SafeAreaProvider>

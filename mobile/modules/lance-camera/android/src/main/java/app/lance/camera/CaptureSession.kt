@@ -16,6 +16,8 @@ import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.video.Camera2Source
+import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
 import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.generic.GenericStream
@@ -204,6 +206,23 @@ internal class CaptureSession(
     }
   }
 
+  /** Troca entre a câmera traseira e a frontal (a gravação e a live continuam). */
+  fun switchCamera(done: (String) -> Unit) {
+    main.post {
+      val cam = stream.videoSource as? Camera2Source
+      if (cam == null || stopped) {
+        done("back")
+        return@post
+      }
+      try {
+        cam.switchCamera()
+      } catch (_: Exception) {
+        // celular sem câmera frontal: fica na mesma
+      }
+      done(if (cam.getCameraFacing() == CameraHelper.Facing.FRONT) "front" else "back")
+    }
+  }
+
   // ---------- live ----------
 
   fun startLive(url: String, bitrateKbps: Int) {
@@ -322,8 +341,9 @@ internal class CaptureSession(
   // ---------- pausa ----------
 
   /**
-   * Pausa: a live mostra a imagem escolhida (com título) e toca a música ou
-   * fica em silêncio; o arquivo do jogo não grava o intervalo.
+   * Pausa: a live mostra a imagem escolhida (com título) e toca a música, o
+   * microfone (narração) ou fica em silêncio. Com record = true (intervalo) o
+   * vídeo do jogo grava essa tela; com false (abertura) o vídeo pula o trecho.
    */
   fun setPause(
     on: Boolean,
@@ -332,6 +352,7 @@ internal class CaptureSession(
     subtitle: String?,
     audio: String,
     audioUri: String?,
+    record: Boolean,
     done: (String?) -> Unit,
   ) {
     Thread({
@@ -353,7 +374,7 @@ internal class CaptureSession(
           pauseKeepsMic = audio == "mic"
           pauseFilter.setImage(screen!!)
           pauseBitmap = screen
-          recorder.paused = true
+          recorder.paused = !record
           paused = true
         } else {
           paused = false

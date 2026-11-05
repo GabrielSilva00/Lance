@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, getApiUrl, offlineProfile, setApiUrl, setLocalPlan, setOffline, setToken, type Channel, type User } from '../api/client';
 import * as Accounts from './accounts';
 import { entitlementsFor, toMyPlan, type Entitlements } from './plan';
@@ -34,6 +34,8 @@ interface Session {
   signUp(input: Accounts.SignUpInput): Promise<{ account: Accounts.Account; trial: boolean }>;
   /** Muda dados da conta (assinatura demo, links seguidos…). */
   updateAccount(patch: Parameters<typeof Accounts.updateAccount>[1]): Promise<void>;
+  /** Exclui a conta deste celular (pede a senha) e sai. */
+  deleteAccount(password: string): Promise<void>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -142,6 +144,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [account],
   );
 
+  const deleteAccount = useCallback(
+    async (password: string) => {
+      if (!account) return;
+      await Accounts.deleteAccount(account.id, password);
+      await signOutRef.current();
+    },
+    [account],
+  );
+
   const signOut = useCallback(async () => {
     await SecureStore.deleteItemAsync(ACCOUNT_KEY);
     setAccount(null);
@@ -153,6 +164,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setChannel(null);
   }, []);
+
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
 
   const rename = useCallback(
     async (name: string) => {
@@ -171,7 +185,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, offline, enterOffline, signIn, signOut, setChannel, rename, account, plan, logIn, signUp, updateAccount }}>      {children}
+    <Ctx.Provider value={{ ready, apiUrl, setServer, user, channel, offline, enterOffline, signIn, signOut, setChannel, rename, account, plan, logIn, signUp, updateAccount, deleteAccount }}>      {children}
     </Ctx.Provider>
   );
 }

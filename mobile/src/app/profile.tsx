@@ -1,9 +1,10 @@
 import { reloadAppAsync } from 'expo';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { api, type MyPlan } from '../api/client';
 import { Avatar, Button, Choice, Divider, Field, Icon, Screen, Section, styles, type IconName } from '../components/ui';
+import { APP_VERSION, SHOW_TEST_TOOLS, SUPPORT_EMAIL } from '../lib/build';
 import { channelLink } from '../lib/share';
 import { resetDemoAccounts } from '../state/accounts';
 import { loadProfilePhoto, pickProfilePhoto, removeProfilePhoto } from '../state/profile';
@@ -152,7 +153,7 @@ export default function Profile() {
         )}
       </Section>
 
-      {account?.demo && !viewer && (
+      {SHOW_TEST_TOOLS && account?.demo && !viewer && (
         <Section title="Testes do plano" hint="Só nas contas de teste.">
           <Row icon="star-outline" title="Virar Pro (30 dias)" onPress={demoAction('Conta no Pro.', { proUntil: Date.now() + 30 * DAY })} />
           <Divider />
@@ -182,6 +183,24 @@ export default function Profile() {
         </Section>
       )}
 
+      <Section title="Privacidade e ajuda">
+        <Row icon="shield-checkmark-outline" title="Política de privacidade" onPress={() => router.push({ pathname: '/legal', params: { doc: 'privacidade' } })} />
+        <Divider />
+        <Row icon="document-text-outline" title="Termos de uso" onPress={() => router.push({ pathname: '/legal', params: { doc: 'termos' } })} />
+        {SUPPORT_EMAIL && (
+          <>
+            <Divider />
+            <Row icon="mail-outline" title="Falar com a gente" value={SUPPORT_EMAIL} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Lance`)} />
+          </>
+        )}
+        {account && (
+          <>
+            <Divider />
+            <Row icon="trash-outline" title="Excluir minha conta" onPress={() => router.push('/delete-account')} />
+          </>
+        )}
+      </Section>
+
       <Button
         title={offline && !account ? 'Sair do modo sem servidor' : 'Sair da conta'}
         icon="log-out-outline"
@@ -201,6 +220,7 @@ export default function Profile() {
           ])
         }
       />
+      <Text style={[styles.small, { textAlign: 'center', marginTop: 16 }]}>Lance {APP_VERSION}</Text>
     </Screen>
   );
 }

@@ -22,7 +22,8 @@ export const DEFAULT_PAUSE: PauseSettings = {
   title: 'Intervalo',
   subtitle: 'Voltamos já',
   imageUri: null,
-  audio: 'silence',
+  // no intervalo o narrador conversa com quem assiste
+  audio: 'mic',
   audioUri: null,
   audioName: null,
 };
