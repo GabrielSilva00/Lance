@@ -7,6 +7,7 @@ import { TeamLogo } from '../../components/TeamLogo';
 import { offerUpgrade } from '../../state/checkout';
 import { loadTarget, PLATFORMS, saveTarget, targetReady, type LivePlatform, type LiveTarget } from '../../state/liveTargets';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../../state/prefs';
+import { proOnly } from '../../lib/upsell';
 import { useSession } from '../../state/session';
 import { colors, fonts } from '../../theme';
 
@@ -56,7 +57,10 @@ function ColorPicker(p: { value: string; onChange: (c: string) => void }) {
 }
 
 export default function NewGame() {
-  const { offline } = useSession();
+  const { offline, plan } = useSession();
+  const pro = plan.plan === 'pro';
+  const modes = pro ? MODES : [MODES[0], { ...MODES[1], label: 'Ao vivo · Pro' }];
+  const chooseMode = (m: GameMode) => (m === 'live' && !pro ? proOnly('live') : setMode(m));
   const params = useLocalSearchParams<{ live?: string }>();
   const [mode, setMode] = useState<GameMode>(DEFAULT_PREFS.mode);
   const [platform, setPlatform] = useState<LivePlatform>(DEFAULT_PREFS.livePlatform);
@@ -75,12 +79,12 @@ export default function NewGame() {
   useEffect(() => {
     void loadPrefs().then((p) => {
       setSport(p.sport);
-      setMode(p.mode);
+      setMode(pro ? p.mode : 'record');
       setOrientation(p.orientation);
       setDisplay(p.display);
       setPlatform(p.livePlatform);
       // veio do passo a passo: já abre em "Ao vivo" na plataforma escolhida
-      if (params.live && params.live in PLATFORMS) {
+      if (params.live && params.live in PLATFORMS && pro) {
         setMode('live');
         pickPlatform(params.live as LivePlatform);
       }
@@ -126,7 +130,7 @@ export default function NewGame() {
   return (
     <Screen scroll>
       <Section title="Tipo" style={{ marginTop: 4 }}>
-        <Choice options={MODES} value={mode} onChange={setMode} />
+        <Choice options={modes} value={mode} onChange={chooseMode} />
       </Section>
 
       {mode === 'live' && (
@@ -147,7 +151,7 @@ export default function NewGame() {
             />
           )}
           {info.keyPerLive ? (
-            <Text style={[styles.small, { color: colors.accent }]}>A chave do Instagram muda a cada live: você cola na hora de começar.</Text>
+            <Text style={[styles.small, { color: colors.accent }]}>No Instagram a chave muda: cole na hora.</Text>
           ) : (
             <Field
               label="Chave de transmissão"
@@ -200,7 +204,10 @@ export default function NewGame() {
         </Section>
       )}
 
-      <Pressable onPress={() => router.push('/settings')} style={{ paddingVertical: 14, marginTop: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line, flexDirection: 'row', justifyContent: 'space-between' }}>
+      <Pressable
+        onPress={() => router.push('/settings')}
+        style={{ paddingVertical: 14, marginTop: 18, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line, flexDirection: 'row', justifyContent: 'space-between' }}
+      >
         <Text style={{ color: colors.fg, fontFamily: fonts.heading, fontSize: 16, letterSpacing: 0.8 }}>CONFIGURAÇÕES FIXAS</Text>
         <Text style={{ color: colors.accent, fontFamily: fonts.heading, fontSize: 16 }}>ESPERA, INTERVALO, BOTÕES →</Text>
       </Pressable>

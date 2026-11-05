@@ -10,12 +10,15 @@ import { LanceCamera } from '../../native/LanceCamera';
 import { localStore } from '../../state/localStore';
 import { namedCopy } from '../../state/gameMedia';
 import { Button, Card, Field, Icon, Pill, Screen, Section, styles } from '../../components/ui';
+import { postStory } from '../../lib/story';
+import { proOnly } from '../../lib/upsell';
 import { useSession } from '../../state/session';
 import { colors } from '../../theme';
 
 export default function ClipScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { channel } = useSession();
+  const { channel, plan } = useSession();
+  const pro = plan.plan === 'pro';
   const [clip, setClip] = useState<Clip | null>(null);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,15 +79,17 @@ export default function ClipScreen() {
   const summary = async () => {
     setBusy(true);
     try {
-      const all = (await localStore.clips())
-        .filter((c) => c.gameId === clip.gameId && c.videoUrl?.startsWith('file:'))
-        .sort((a, b) => a.tappedAtMs - b.tappedAtMs);
+      const all = (await localStore.clips()).filter((c) => c.gameId === clip.gameId && c.videoUrl?.startsWith('file:')).sort((a, b) => a.tappedAtMs - b.tappedAtMs);
       if (all.length < 2) throw new Error('Faça pelo menos 2 cortes neste jogo para montar o resumo.');
       const dir = new Directory(Paths.document, 'resumos');
       if (!dir.exists) dir.create({ intermediates: true });
       const out = new File(dir, `resumo-${clip.gameId}.mp4`);
       if (out.exists) out.delete();
-      const res = await LanceCamera.concatSegments(all.map((c) => c.videoUrl!), out.uri, 0);
+      const res = await LanceCamera.concatSegments(
+        all.map((c) => c.videoUrl!),
+        out.uri,
+        0,
+      );
       await Sharing.shareAsync(res.uri, { mimeType: 'video/mp4', dialogTitle: `Resumo: ${all.length} lances` });
     } catch (e) {
       Alert.alert('Não deu para montar o resumo', (e as Error).message);
@@ -127,9 +132,21 @@ export default function ClipScreen() {
         {local ? <Pill label="Neste celular" icon="phone-portrait-outline" /> : <Pill label={`${clip.downloads} downloads`} icon="download-outline" />}
         {clip.forSale && <Pill label={`À venda · ${formatBRL(clip.forSale.priceCents)}`} tone="accent" />}
       </View>
-      <Button title={local ? 'Compartilhar (WhatsApp, Instagram…)' : 'Baixar e compartilhar'} icon={local ? 'share-social-outline' : 'download-outline'} onPress={download} loading={busy} disabled={clip.status !== 'ready'} />
+      <Button
+        title={local ? 'Compartilhar (WhatsApp, Instagram…)' : 'Baixar e compartilhar'}
+        icon={local ? 'share-social-outline' : 'download-outline'}
+        onPress={download}
+        loading={busy}
+        disabled={clip.status !== 'ready'}
+      />
       {local ? (
         <>
+          <Button
+            title={pro ? 'Postar no Story' : 'Postar no Story · Pro'}
+            icon="logo-instagram"
+            variant="ghost"
+            onPress={() => (pro ? void postStory(clip.videoUrl!, clip.title).then((m) => m && Alert.alert('Não deu para abrir', m)) : proOnly('story'))}
+          />
           <Button title="Salvar na galeria" icon="images-outline" variant="ghost" onPress={saveToGallery} loading={busy} />
           <Button title="Resumo do jogo (todos os lances)" icon="film-outline" variant="soft" onPress={summary} loading={busy} />
         </>
@@ -137,7 +154,7 @@ export default function ClipScreen() {
         <Button title="Enviar link" icon="link-outline" variant="ghost" onPress={() => Share.share({ message: `${clip.title} ${clip.pageUrl}` })} />
       )}
       {channel && (
-        <Section title="Nome do vídeo" hint="Aparece no app e no arquivo que você compartilha ou salva na galeria.">
+        <Section title="Nome do vídeo" hint="Vale no app e no arquivo.">
           <Field label="Nome" value={title} onChangeText={setTitle} maxLength={100} />
           <Button title="Salvar nome" icon="checkmark" variant="soft" onPress={save} disabled={!title.trim() || title === clip.title} />
           <Button title="Apagar corte" icon="trash-outline" variant="danger" onPress={remove} />

@@ -20,6 +20,8 @@ import { DEFAULT_PREFS, loadPrefs, savePrefs, type RecorderPrefs } from '../../.
 import { useSession } from '../../../state/session';
 import { FREE_CUTS_PER_GAME, FREE_MISSED_MAX_MIN } from '../../../state/plan';
 import { proOnly } from '../../../lib/upsell';
+import { ensureNotifyPermission, notifyInBackground } from '../../../lib/notify';
+import { postStory } from '../../../lib/story';
 import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
 import { tagsFor } from '../../../lib/sportTags';
@@ -162,10 +164,15 @@ function Recorder({ game }: { game: Game }) {
     const key = `${c.tapId}:${c.state}`;
     if (key === lastState.current) return;
     lastState.current = key;
-    if (c.state === 'pronto') toast.show(`Pronto: ${c.clip?.title ?? 'corte'}`, 'ok');
+    if (c.state === 'pronto') {
+      toast.show(`Pronto: ${c.clip?.title ?? 'corte'}`, 'ok');
+      void notifyInBackground('Lance salvo', c.clip?.title ?? 'Corte pronto');
+      // Pro: abre o Story do Instagram com o corte (quem grava confirma no Instagram)
+      if (pro && autoStory.current && c.clip?.videoUrl) void postStory(c.clip.videoUrl, c.clip.title).then((m) => m && toast.show(m, 'error'));
+    }
     if (c.state === 'erro') {
       toast.show(c.error ?? 'Não deu para salvar o corte', 'error');
-      if (c.code?.startsWith('LIMIT_')) offerUpgrade(new ApiError(402, c.error ?? 'Limite do plano grátis', c.code, ['game_pass', 'pro_month']), game.id);
+      if (c.code?.startsWith('LIMIT_')) offerUpgrade(new ApiError(402, c.error ?? 'Limite do plano grátis', c.code, ['pro_month']), game.id);
     }
   }, [r.recent]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -222,6 +229,24 @@ function Recorder({ game }: { game: Game }) {
   };
   const cutRef = useRef(cut);
   cutRef.current = cut;
+
+  // CORTAR pela notificação (app em segundo plano) e texto da notificação fixa.
+  useEffect(() => {
+    void ensureNotifyPermission();
+    const sub = LanceCamera.addListener('onNotificationCut', () => cutRef.current(undefined, { via: 'notificação' }));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    const title = r.liveState === 'live' ? '🔴 Ao vivo' : 'Gravando o jogo';
+    const score = display.scoreboard ? `${game.homeTeam.name} ${r.score.home} x ${r.score.away} ${game.awayTeam.name} · ` : '';
+    LanceCamera.setRecordingNotification?.(title, `${score}CORTAR salva o lance`);
+  }, [r.liveState, r.score.home, r.score.away, r.recordingSince]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Story automático (Pro): ligado em Ajustes
+  const autoStory = useRef(false);
+  useEffect(() => {
+    void loadPrefs().then((p) => (autoStory.current = p.autoStory));
+  }, []);
 
   // Botão de volume ou controle Bluetooth de selfie = CORTAR, com o celular longe da mão.
   useEffect(() => {
@@ -374,6 +399,7 @@ function Recorder({ game }: { game: Game }) {
       ]);
       return;
     }
+    if (!pro) return proOnly('live', 'No Grátis o jogo é gravado e cortado normalmente.');
     // Instagram troca a chave a cada live; sem chave salva, pede antes.
     if (!target || PLATFORMS[platform].keyPerLive || !targetReady(target)) setLiveSheet(true);
     else void goLive(target);
@@ -381,6 +407,7 @@ function Recorder({ game }: { game: Game }) {
 
   const goLive = async (t: LiveTarget) => {
     setLiveSheet(false);
+    if (!pro) return proOnly('live');
     await saveTarget(t);
     setTarget(t);
     try {
@@ -965,12 +992,12 @@ function SettingsSheet(p: {
       <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <ScrollView>
           <Text style={s.sheetTitle}>BOTÕES NA TELA</Text>
-          <Text style={s.sheetHint}>CORTAR, placar e encerrar ficam sempre. O resto você escolhe.</Text>
-          <ToggleRow title="Marcações" hint="Gol, Defesa, Falta, Jogada: o corte já sai com o nome" value={p.buttons.showTags} onChange={(v) => p.onButtons({ showTags: v })} />
-          <ToggleRow title="Perdi o lance" hint="Corta um momento de 1 a 10 min atrás" value={p.buttons.showMissed} onChange={(v) => p.onButtons({ showMissed: v })} />
+          <Text style={s.sheetHint}>CORTAR, placar e encerrar ficam sempre.</Text>
+          <ToggleRow title="Marcações" hint="Corte já sai com o nome" value={p.buttons.showTags} onChange={(v) => p.onButtons({ showTags: v })} />
+          <ToggleRow title="Perdi o lance" hint="Corta um lance que já passou" value={p.buttons.showMissed} onChange={(v) => p.onButtons({ showMissed: v })} />
           <ToggleRow
             title='Comando de voz "Corta!"'
-            hint="Fale e o lance é salvo. Android 13 ou mais novo"
+            hint="Fale e o lance é salvo"
             value={p.buttons.voiceCut}
             locked={!pro}
             onLocked={() => proOnly('voiceCut')}
@@ -978,7 +1005,7 @@ function SettingsSheet(p: {
           />
           <ToggleRow
             title="Botão de volume corta"
-            hint="Também com controle Bluetooth de selfie"
+            hint="Ou controle Bluetooth"
             value={p.buttons.volumeCut}
             locked={!pro}
             onLocked={() => proOnly('volumeCut')}
@@ -991,7 +1018,7 @@ function SettingsSheet(p: {
           {p.display.scoreboard && [logoRow('home'), logoRow('away')]}
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>GRAVAÇÃO</Text>
-          <ToggleRow title="Modo economia" hint="Menos resolução: esquenta menos" value={p.saver} onChange={p.onSaver} />
+          <ToggleRow title="Modo economia" hint="Esquenta menos" value={p.saver} onChange={p.onSaver} />
           <Text style={s.infoText}>
             {p.game.orientation === 'portrait' ? 'Em pé' : 'Deitado'} · cortes de {p.seconds}s (segure: {LONG_SECONDS}s) · {formatElapsed(p.bufferedMs)} no celular
           </Text>
@@ -1271,7 +1298,7 @@ function PauseSheet(p: { open: boolean; pause: PauseSettings; onChange: (p: Paus
       <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text style={s.sheetTitle}>TELA DE PAUSA</Text>
-          <Text style={s.sheetHint}>Aparece na live enquanto estiver pausado. Fica salva para os próximos jogos.</Text>
+          <Text style={s.sheetHint}>O que a live mostra na pausa.</Text>
           <PauseEditor pro={pro} pause={p.pause} onChange={p.onChange} />
         </ScrollView>
         <Pressable style={({ pressed }) => [s.sheetBtn, pressed && s.pressed]} onPress={p.onClose}>

@@ -18,10 +18,10 @@ export function ButtonsEditor(p: { value: ButtonPrefs; onChange: (b: Partial<But
   const locked = p.pro === false;
   return (
     <View>
-      <ToggleRow title="Marcações" hint="Gol, Defesa, Falta, Jogada: o corte já sai com o nome" value={p.value.showTags} card={p.card} onChange={(v) => p.onChange({ showTags: v })} />
-      <ToggleRow title="Perdi o lance" hint="Corta um momento de 1 a 10 min atrás" value={p.value.showMissed} card={p.card} onChange={(v) => p.onChange({ showMissed: v })} />
-      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo. Android 13 ou mais novo" value={p.value.voiceCut} card={p.card} locked={locked} onLocked={() => proOnly('voiceCut')} onChange={(v) => p.onChange({ voiceCut: v })} />
-      <ToggleRow title="Botão de volume corta" hint="Também com controle Bluetooth de selfie" value={p.value.volumeCut} card={p.card} locked={locked} onLocked={() => proOnly('volumeCut')} onChange={(v) => p.onChange({ volumeCut: v })} />
+      <ToggleRow title="Marcações" hint="Corte já sai com o nome" value={p.value.showTags} card={p.card} onChange={(v) => p.onChange({ showTags: v })} />
+      <ToggleRow title="Perdi o lance" hint="Corta um lance que já passou" value={p.value.showMissed} card={p.card} onChange={(v) => p.onChange({ showMissed: v })} />
+      <ToggleRow title='Comando de voz "Corta!"' hint="Fale e o lance é salvo" value={p.value.voiceCut} card={p.card} locked={locked} onLocked={() => proOnly('voiceCut')} onChange={(v) => p.onChange({ voiceCut: v })} />
+      <ToggleRow title="Botão de volume corta" hint="Ou controle Bluetooth" value={p.value.volumeCut} card={p.card} locked={locked} onLocked={() => proOnly('volumeCut')} onChange={(v) => p.onChange({ volumeCut: v })} />
     </View>
   );
 }
@@ -120,7 +120,7 @@ export function PauseEditor(p: { pause: PauseSettings; onChange: (p: PauseSettin
           </Pressable>
         </View>
       )}
-      <Text style={st.note}>Música com direitos autorais pode derrubar a live no YouTube e no Instagram. Prefira músicas livres ou suas.</Text>
+      <Text style={st.note}>Música com direitos autorais pode derrubar a live.</Text>
     </View>
   );
 }

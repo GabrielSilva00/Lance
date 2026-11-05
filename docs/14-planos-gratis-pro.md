@@ -1,6 +1,6 @@
 # 14 · Planos Grátis e Pro (proposta para alinhar)
 
-Status: **implementado no app (contas guardadas no celular)**. Os números abaixo
+Status: **implementado no app (contas guardadas no celular)**. Atualizado: live é Pro, sem jogo avulso. Os números abaixo
 são uma proposta: dá para mudar em `mobile/src/state/plan.ts` sem mexer nas telas.
 
 ## Ideia
@@ -8,7 +8,7 @@ são uma proposta: dá para mudar em `mobile/src/state/plan.ts` sem mexer nas te
 1. Toda conta nova de **quem grava** ganha **7 dias de Pro grátis**, sem cartão.
 2. O teste vale **uma vez por CPF e uma vez por e-mail**.
 3. Quando o teste acaba, a conta vai para o **Grátis**: o app continua
-   gravando, cortando e fazendo live. Nada trava no meio do jogo. O que sai são
+   gravando e cortando (**live só no Pro**). Nada trava no meio do jogo. O que sai são
    os recursos que fazem a transmissão parecer profissional e poupam trabalho.
 4. Avisos de Pro aparecem **na hora em que a pessoa tenta usar** o recurso (com
    "Ver planos"), mais um banner na tela inicial com os dias do teste.
@@ -19,7 +19,9 @@ são uma proposta: dá para mudar em `mobile/src/state/plan.ts` sem mexer nas te
 |---|---|---|
 | Gravar jogos | ilimitado | ilimitado |
 | Placar, tempo, marcações (Gol, Defesa…) | ✓ | ✓ |
-| Live no YouTube / Instagram / RTMP | ✓ | ✓ |
+| Live no YouTube / Instagram / RTMP | — | ✓ |
+| Corte no Story do Instagram | — | ✓ |
+| Gravar e live com o app em segundo plano | ✓ | ✓ |
 | Tela "Já vamos começar" e intervalo | tela do Lance (texto editável) | **sua imagem e sua música** |
 | Toque no CORTAR (30 s) | ✓ | ✓ |
 | Segurar o CORTAR (60 s) | salva 30 s e avisa | ✓ |
@@ -75,6 +77,14 @@ voltar ao teste de 7 dias, e ver o app de cada jeito.
 ## Para decidir
 
 1. 10 cortes por jogo no Grátis está bom? (era 5 na versão com servidor)
-2. Live no Grátis fica liberada? Uma opção é limitar a live a 720p ou a 1 hora.
-3. Marca d'água do Lance nos cortes do Grátis? Ajuda na divulgação, mas incomoda.
-4. Preço: R$ 19,90/mês, R$ 179/ano e R$ 4,90 o jogo avulso (o mesmo do backend).
+2. Marca d'água do Lance nos cortes do Grátis? Ajuda na divulgação, mas incomoda.
+3. Preço: R$ 19,90/mês e R$ 179/ano (jogo avulso removido).
+
+## Story do Instagram
+
+O Instagram não deixa um app publicar sozinho no Story pelo celular: o Lance
+abre o Instagram já com o corte no Story e a pessoa toca em "Seu story".
+Publicar 100% sozinho exige a API oficial da Meta (conta profissional ligada a
+uma Página, app aprovado pela Meta e o vídeo num endereço público, ou seja, o
+servidor do Lance). Para o Instagram identificar o Lance, coloque o ID do app
+do Facebook em `app.json` → `extra.facebookAppId`.

@@ -45,7 +45,7 @@ export default function FindPlayer() {
   if (offline) {
     return (
       <Screen>
-        <Text style={styles.muted}>A busca por IA precisa do servidor do Lance: ela olha os cortes guardados no seu canal.</Text>
+        <Text style={styles.muted}>Precisa do servidor do Lance.</Text>
       </Screen>
     );
   }
@@ -68,7 +68,7 @@ export default function FindPlayer() {
       </Pressable>
 
       <Field label="Dica (opcional)" value={hint} onChangeText={setHint} placeholder='ex.: "camisa 10 azul", "goleiro de laranja"' maxLength={120} />
-      <Text style={[styles.small, { marginBottom: 10 }]}>A foto não fica guardada. Com crianças, só com autorização dos responsáveis.</Text>
+      <Text style={[styles.small, { marginBottom: 10 }]}>A foto não fica guardada.</Text>
       <Button title="Achar os lances" icon="sparkles-outline" big onPress={search} disabled={!photo} loading={busy} />
       {busy && (
         <View style={[styles.row, { justifyContent: 'center', marginTop: 8 }]}>

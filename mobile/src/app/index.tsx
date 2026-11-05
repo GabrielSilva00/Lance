@@ -13,6 +13,7 @@ import { PLATFORMS } from '../state/liveTargets';
 import { loadProfilePhoto } from '../state/profile';
 import { DEFAULT_PREFS, isOnboarded, loadPrefs, savePrefs, type RecorderPrefs } from '../state/prefs';
 import type { Entitlements } from '../state/plan';
+import { proOnly } from '../lib/upsell';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
 
@@ -91,7 +92,7 @@ export default function Home() {
         visibility: offline ? 'private' : 'public',
         orientation: prefs.orientation,
         display: prefs.display,
-        mode: prefs.mode,
+        mode: entitlements.plan === 'pro' ? prefs.mode : 'record',
       });
       setStartOpen(false);
       router.push(`/game/${g.id}/record`);
@@ -179,7 +180,7 @@ export function HomeView(p: {
   const freeLeft = !p.offline && p.plan?.plan === 'free' && p.plan.limits.gamesPerMonth != null ? p.plan.limits.gamesPerMonth - p.plan.usage.gamesThisMonth : null;
   // a última configuração usada (o "GRAVAR AGORA" repete ela)
   const chips = [
-    p.prefs.mode === 'live' ? `Ao vivo · ${PLATFORMS[p.prefs.livePlatform]?.name ?? 'YouTube'}` : 'Só gravar',
+    p.prefs.mode === 'live' && p.entitlements?.plan !== 'free' ? `Ao vivo · ${PLATFORMS[p.prefs.livePlatform]?.name ?? 'YouTube'}` : 'Só gravar',
     SPORT[p.prefs.sport] ?? p.prefs.sport,
     p.prefs.orientation === 'portrait' ? 'Em pé' : 'Deitado',
     p.prefs.display.scoreboard ? 'Placar' : 'Sem placar',
@@ -223,7 +224,12 @@ export function HomeView(p: {
       {/* atalhos */}
       <View style={[s.pad, s.row, { gap: 8, marginTop: 10 }]}>
         <Tile icon="add" label="Novo jogo" sub="times e escudos" onPress={() => router.push('/game/new')} />
-        <Tile icon="radio-outline" label="Ao vivo" sub="YouTube · Insta" onPress={() => router.push({ pathname: '/game/new', params: { live: 'youtube' } })} />
+        <Tile
+          icon="radio-outline"
+          label="Ao vivo"
+          sub={p.entitlements && p.entitlements.plan !== 'pro' ? 'Pro' : 'YouTube · Insta'}
+          onPress={() => (p.entitlements && p.entitlements.plan !== 'pro' ? proOnly('live') : router.push({ pathname: '/game/new', params: { live: 'youtube' } }))}
+        />
         <Tile icon="options-outline" label="Ajustes" sub="espera, pausa, botões" onPress={() => router.push('/settings')} />
       </View>
 
@@ -248,7 +254,7 @@ export function HomeView(p: {
         <View style={[s.pad]}>
           <View style={s.empty}>
             <Icon name="film-outline" size={26} color={colors.faint} />
-            <Text style={s.emptyText}>Seus melhores lances aparecem aqui. Grave um jogo e toque em CORTAR.</Text>
+            <Text style={s.emptyText}>Seus lances aparecem aqui.</Text>
           </View>
         </View>
       ) : (
@@ -280,7 +286,7 @@ export function HomeView(p: {
           <Pressable onPress={() => router.push('/plans')} style={s.plan}>
             <View style={{ flex: 1 }}>
               <Text style={s.planTitle}>{freeLeft > 0 ? `${freeLeft} ${freeLeft === 1 ? 'jogo grátis' : 'jogos grátis'} este mês` : 'Jogos grátis do mês usados'}</Text>
-              <Text style={s.planSub}>No Pro: jogos ilimitados, sem marca d’água, venda de cortes e IA.</Text>
+              <Text style={s.planSub}>Live, voz, escudos e mais.</Text>
             </View>
             <Text style={s.planCta}>VER PRO →</Text>
           </Pressable>
@@ -511,8 +517,8 @@ function PlanBanner({ e }: { e: Entitlements }) {
           </Text>
           <Text style={s.planSub}>
             {trial
-              ? 'Voz, controle, escudos, cortes de 60 s e jogo inteiro liberados. Depois, continua no Grátis sem cobrar nada.'
-              : 'Continue gravando e cortando. No Pro: voz "Corta!", controle, escudos, telas próprias e jogo inteiro na galeria.'}
+              ? 'Tudo liberado. Depois vira Grátis, sem cobrança.'
+              : 'Grave e corte à vontade. Live, voz e escudos no Pro.'}
           </Text>
         </View>
         <Text style={s.planCta}>{trial ? 'PLANOS →' : 'VER PRO →'}</Text>

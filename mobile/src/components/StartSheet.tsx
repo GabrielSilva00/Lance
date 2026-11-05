@@ -41,7 +41,7 @@ export function StartSheet(p: {
       <Pressable style={st.scrim} onPress={p.onClose} />
       <View style={[st.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <Text style={st.title}>QUEM JOGA?</Text>
-        <Text style={st.hint}>Toque no escudo para escolher a imagem. O Lance lembra pelo nome do time.</Text>
+        <Text style={st.hint}>Toque no escudo para trocar.</Text>
         {row('CASA', home, setHome, 'Casa')}
         {row('VISITANTE', away, setAway, 'Visitante')}
         <Pressable onPress={() => p.onStart(home.trim() || 'Casa', away.trim() || 'Visitante')} disabled={p.busy} style={({ pressed }) => [st.go, pressed && { opacity: 0.8 }]}>

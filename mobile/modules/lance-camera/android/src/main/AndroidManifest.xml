@@ -1,8 +1,33 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Gravação e live continuam com o app em segundo plano (serviço com notificação). -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
   <!-- Comando de voz "Corta!": o Android 11+ só mostra o serviço de reconhecimento se o app declarar. -->
   <queries>
     <intent>
       <action android:name="android.speech.RecognitionService" />
     </intent>
+    <!-- Postar o corte no Story do Instagram. -->
+    <package android:name="com.instagram.android" />
   </queries>
+
+  <application>
+    <service
+      android:name="app.lance.camera.RecordingService"
+      android:exported="false"
+      android:foregroundServiceType="camera|microphone" />
+    <provider
+      android:name="app.lance.camera.LanceFileProvider"
+      android:authorities="${applicationId}.lancefiles"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/lance_file_paths" />
+    </provider>
+  </application>
 </manifest>

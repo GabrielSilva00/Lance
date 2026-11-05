@@ -25,7 +25,7 @@ const ICONS: Record<TutorialVisual, IconName> = {
 export default function Help() {
   return (
     <Screen scroll>
-      <Text style={[styles.muted, { marginBottom: 12 }]}>Toque em um recurso para ver como funciona. Os opcionais dá para ligar ou desligar ali mesmo.</Text>
+      <Text style={[styles.muted, { marginBottom: 12 }]}>Toque para ver como funciona.</Text>
       {TUTORIAL.map((t, n) => (
         <View key={t.id}>
           {n > 0 && <Divider />}

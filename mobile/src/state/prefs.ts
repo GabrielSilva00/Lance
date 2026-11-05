@@ -19,6 +19,8 @@ export interface RecorderPrefs {
   showMissed: boolean;
   /** Ao abrir a câmera, a live mostra "Já vamos começar" até tocar em COMEÇAR. */
   showIntro: boolean;
+  /** Pro: abre o Story do Instagram com cada corte pronto. */
+  autoStory: boolean;
   /** Últimos times usados no "Gravar agora". */
   lastHome?: string;
   lastAway?: string;
@@ -40,6 +42,7 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   showMissed: false,
   extrasHintSeen: false,
   showIntro: true,
+  autoStory: false,
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {

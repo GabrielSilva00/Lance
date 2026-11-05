@@ -109,7 +109,7 @@ export default function ChannelScreen() {
               <Card style={{ marginTop: 10 }}>
                 <SelectCard
                   title="Vender cortes · Pro"
-                  hint="Quem abre o link vê a prévia com marca d’água e paga no Pix para baixar."
+                  hint="Prévia com marca d’água; baixa pagando no Pix."
                   value={sales.selling}
                   onChange={(v) => void setSelling({ sellClips: v })}
                 />
@@ -139,7 +139,7 @@ export default function ChannelScreen() {
         ListEmptyComponent={
           <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
             <Icon name="cut-outline" size={28} color={colors.muted} />
-            <Text style={[styles.muted, { marginTop: 8, textAlign: 'center' }]}>Seus cortes aparecem aqui. Toque em CORTAR durante a gravação.</Text>
+            <Text style={[styles.muted, { marginTop: 8, textAlign: 'center' }]}>Seus cortes aparecem aqui.</Text>
           </Card>
         }
         renderItem={({ item }) => <ClipTile clip={item} />}

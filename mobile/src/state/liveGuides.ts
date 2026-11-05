@@ -62,7 +62,7 @@ export const LIVE_GUIDES: Record<LivePlatform, LiveGuide> = {
   },
   instagram: {
     platform: 'instagram',
-    intro: 'A chave do Instagram muda a cada live: você cola na hora de começar.',
+    intro: 'No Instagram a chave muda: cole na hora.',
     needs: ['Conta profissional (Criador ou Empresa)', 'Um computador (ou navegador em "site para computador") para gerar a chave'],
     steps: [
       {

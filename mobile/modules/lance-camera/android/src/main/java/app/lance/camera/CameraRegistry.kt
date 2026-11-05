@@ -8,6 +8,8 @@ internal object CameraRegistry {
   /** Comando de voz pedido pelo JS (vale para a próxima sessão também). */
   @Volatile var voiceCut = false
   @Volatile var micMuted = false
+  /** Botão CORTAR da notificação (gravação em segundo plano). */
+  @Volatile var onNotificationCut: (() -> Unit)? = null
 
   var session: CaptureSession? = null
     set(value) {

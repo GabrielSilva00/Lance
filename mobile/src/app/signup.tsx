@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Choice, Field, Icon, Screen, styles } from '../components/ui';
 import { formatCpf, isValidCpf, isValidEmail, TRIAL_DAYS, type AccountRole } from '../state/accounts';
+import { ensureNotifyPermission, scheduleTrialReminder } from '../lib/notify';
 import { useSession } from '../state/session';
 import { colors } from '../theme';
 
@@ -37,6 +38,7 @@ export default function SignUp() {
     setBusy(true);
     try {
       const r = await signUp({ name, email, cpf, password, role });
+      if (r.trial) void ensureNotifyPermission().then((ok) => (ok ? scheduleTrialReminder(r.account.trialEndsAt) : undefined));
       router.replace('/');
       if (role === 'creator')
         Alert.alert(
@@ -55,7 +57,7 @@ export default function SignUp() {
   return (
     <Screen scroll>
       <Text style={styles.h1}>Criar conta</Text>
-      <Text style={[styles.muted, { marginBottom: 18 }]}>Leva 1 minuto. Os jogos e cortes ficam no seu celular.</Text>
+      <Text style={[styles.muted, { marginBottom: 18 }]}>Leva 1 minuto.</Text>
 
       <Text style={styles.label}>Como você vai usar</Text>
       <Choice options={ROLES} value={role} onChange={setRole} />
@@ -70,7 +72,7 @@ export default function SignUp() {
         keyboardType="number-pad"
         maxLength={14}
         placeholder="000.000.000-00"
-        hint={errors.cpf ?? (cpfNeeded ? `Usado só para garantir 1 teste grátis por pessoa.` : undefined)}
+        hint={errors.cpf ?? (cpfNeeded ? `Só para o teste grátis.` : undefined)}
       />
       <View>
         <Field label="Senha" value={password} onChangeText={setPassword} secureTextEntry={!showPass} autoCapitalize="none" autoComplete="new-password" hint={errors.password} />

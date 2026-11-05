@@ -61,6 +61,8 @@ export interface LanceCameraEvents {
   /** Ouviu "Corta!" (ou "corta aí", "cortar"). */
   onVoiceCut: (e: { text: string }) => void;
   onVoiceState: (e: { state: 'listening' | 'off' | 'unavailable'; message?: string | null }) => void;
+  /** Botão CORTAR da notificação (app em segundo plano). */
+  onNotificationCut: (e: Record<string, never>) => void;
 }
 
 export interface LanceCameraModule {
@@ -93,6 +95,10 @@ export interface LanceCameraModule {
    * Devolve um aviso (ex.: música que não deu para tocar) ou null.
    */
   setPause(opts: PauseOptions): Promise<string | null>;
+  /** Texto da notificação fixa que mantém a gravação/live em segundo plano. */
+  setRecordingNotification?(title: string, text: string): void;
+  /** Abre o Story do Instagram com o vídeo. "opened" ou "no_instagram". */
+  shareInstagramStory?(videoUri: string, facebookAppId: string | null): Promise<'opened' | 'no_instagram'>;
   addListener<K extends keyof LanceCameraEvents>(event: K, cb: LanceCameraEvents[K]): { remove(): void };
 }
 

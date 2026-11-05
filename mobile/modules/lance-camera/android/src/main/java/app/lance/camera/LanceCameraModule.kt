@@ -21,7 +21,7 @@ class LanceCameraModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut", "onVoiceCut", "onVoiceState")
+    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut", "onVoiceCut", "onVoiceState", "onNotificationCut")
 
     Constant("supportsLive") { true }
 
@@ -39,8 +39,13 @@ class LanceCameraModule : Module() {
         emit = { name, body -> sendEvent(name, body) },
       )
       CameraRegistry.session = session
+      CameraRegistry.onNotificationCut = { sendEvent("onNotificationCut", mapOf<String, Any?>()) }
       session.start(
-        onReady = { promise.resolve(null) },
+        onReady = {
+          // segue gravando com o app em segundo plano (notificação com CORTAR)
+          RecordingService.start(context, "Gravando o jogo", "Toque para voltar. CORTAR salva o lance.")
+          promise.resolve(null)
+        },
         onError = { e -> promise.reject(CodedException("ERR_CAMERA", e.message ?: "Falha ao abrir a câmera", e)) },
       )
     }
@@ -49,6 +54,7 @@ class LanceCameraModule : Module() {
     AsyncFunction("stopSession") { promise: Promise ->
       val s = CameraRegistry.session
       CameraRegistry.session = null
+      RecordingService.stop(context)
       if (s == null) promise.resolve(null) else s.stop { promise.resolve(null) }
     }
 
@@ -145,7 +151,20 @@ class LanceCameraModule : Module() {
       CameraRegistry.session?.setVoice(enabled)
     }
 
+    // Texto da notificação fixa (ex.: "Ao vivo · Time A 2 x 1 Time B").
+    Function("setRecordingNotification") { title: String, text: String ->
+      if (CameraRegistry.session != null) RecordingService.start(context, title, text)
+    }
+
+    // Abre o Story do Instagram com o vídeo (quem grava confirma no Instagram).
+    AsyncFunction("shareInstagramStory") { videoUri: String, facebookAppId: String? ->
+      val activity = appContext.currentActivity ?: throw CodedException("ERR_NO_ACTIVITY", "Abra o app para postar", null)
+      InstagramStory.share(activity, fileFromUri(videoUri), facebookAppId)
+    }
+
     OnDestroy {
+      appContext.reactContext?.let { RecordingService.stop(it) }
+      CameraRegistry.onNotificationCut = null
       volumeCut?.stop()
       volumeCut = null
       CameraRegistry.session?.stop()

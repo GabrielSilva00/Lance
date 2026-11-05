@@ -3,11 +3,10 @@ import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { api, formatBRL, type Clip, type Game, type MyPlan } from '../../../api/client';
+import { api, type Clip, type Game, type MyPlan } from '../../../api/client';
 import { Button, Field, Icon, Screen, styles } from '../../../components/ui';
 import { shareGame } from '../../../lib/share';
 import { useSession } from '../../../state/session';
-import { startCheckout } from '../../../state/checkout';
 import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, namedCopy, saveToGallery } from '../../../state/gameMedia';
 import { colors, fonts } from '../../../theme';
 
@@ -84,9 +83,8 @@ export default function GamePage() {
   const toGallery = async () => {
     if (!source) return;
     if (tab === 'full' && !fullAllowed) {
-      Alert.alert('Jogo inteiro na galeria', 'Salvar o vídeo completo na galeria é do Pro. No app ele fica sempre guardado.', [
+      Alert.alert('Jogo inteiro na galeria · Pro', 'No Grátis o vídeo inteiro fica guardado no app.', [
         { text: 'Agora não', style: 'cancel' },
-        { text: `Este jogo (${formatBRL(490)})`, onPress: () => void startCheckout('game_pass', id) },
         { text: 'Ver planos', onPress: () => router.push('/plans') },
       ]);
       return;

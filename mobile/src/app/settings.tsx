@@ -5,6 +5,7 @@ import { ButtonsEditor, PauseEditor, PausePreview, type ButtonPrefs } from '../c
 import { Choice, Screen, Section, styles, ToggleRow } from '../components/ui';
 import { DEFAULT_INTRO, DEFAULT_PAUSE, limitPause, loadPause, savePause, type PauseSettings } from '../state/pause';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../state/prefs';
+import { proOnly } from '../lib/upsell';
 import { useSession } from '../state/session';
 
 const FORMATS = [
@@ -24,12 +25,14 @@ export default function RecordingSettingsScreen() {
   const [pause, setPause] = useState<PauseSettings>(DEFAULT_PAUSE);
   const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
   const [showIntro, setShowIntro] = useState(true);
+  const [autoStory, setAutoStory] = useState(false);
   const pro = useSession().plan.plan === 'pro';
 
   useEffect(() => {
     void loadPrefs().then((p) => {
       setButtons({ showTags: p.showTags, showMissed: p.showMissed, voiceCut: p.voiceCut, volumeCut: p.volumeCut });
       setShowIntro(p.showIntro);
+      setAutoStory(p.autoStory);
       setDisplay(p.display);
       setOrientation(p.orientation);
     });
@@ -48,9 +51,9 @@ export default function RecordingSettingsScreen() {
 
   return (
     <Screen scroll>
-      <Text style={styles.muted}>Toque nos cartões para escolher o que aparece. Destacado = ligado. Vale para todos os jogos; times e escudos você escolhe na hora de gravar.</Text>
+      <Text style={styles.muted}>Destacado = ligado. Vale para todos os jogos.</Text>
 
-      <Section title="No visor e no vídeo" hint="O que aparece por cima da imagem, na gravação, na live e nos cortes.">
+      <Section title="No visor e no vídeo" hint="Por cima do vídeo.">
         <ToggleRow card title="Placar" hint="Times, escudos e gols" value={display.scoreboard} onChange={(v) => changeDisplay({ ...display, scoreboard: v })} />
         <ToggleRow card title="Tempo de jogo" hint="Cronômetro e período" value={display.clock} onChange={(v) => changeDisplay({ ...display, clock: v })} />
         <Text style={[styles.label, { marginTop: 14 }]}>Formato do vídeo</Text>
@@ -68,11 +71,25 @@ export default function RecordingSettingsScreen() {
         <ButtonsEditor card pro={pro} value={buttons} onChange={changeButtons} />
       </Section>
 
-      <Section title="Tela de espera" hint='Ao abrir a câmera, quem assiste a live vê esta tela até você tocar em COMEÇAR O JOGO.'>
+      <Section title="Instagram">
+        <ToggleRow
+          title="Corte no Story"
+          hint="Cada corte abre pronto no Story"
+          value={autoStory}
+          locked={!pro}
+          onLocked={() => proOnly('story')}
+          onChange={(v) => {
+            setAutoStory(v);
+            void savePrefs({ autoStory: v });
+          }}
+        />
+      </Section>
+
+      <Section title="Tela de espera" hint="Aparece até você tocar em COMEÇAR.">
         <ToggleRow
           card
           title='Mostrar "Já vamos começar"'
-          hint="O vídeo do jogo só começa a gravar no COMEÇAR"
+          hint="Antes do jogo começar"
           value={showIntro}
           onChange={(v) => {
             setShowIntro(v);
@@ -95,7 +112,7 @@ export default function RecordingSettingsScreen() {
         )}
       </Section>
 
-      <Section title="Tela de intervalo" hint="O que quem assiste a live vê e ouve quando você toca em ⏸.">
+      <Section title="Tela de intervalo" hint="Aparece quando você toca em ⏸.">
         <PausePreview pause={limitPause(pause, pro)} fallbackSubtitle="Casa 2 x 1 Visitante" />
         <PauseEditor
           pro={pro}

@@ -153,7 +153,7 @@ export default function Profile() {
       </Section>
 
       {account?.demo && !viewer && (
-        <Section title="Testes do plano" hint="Só nas contas de demonstração: veja o app como Grátis, Pro ou no teste de 7 dias.">
+        <Section title="Testes do plano" hint="Só nas contas de teste.">
           <Row icon="star-outline" title="Virar Pro (30 dias)" onPress={demoAction('Conta no Pro.', { proUntil: Date.now() + 30 * DAY })} />
           <Divider />
           <Row icon="hourglass-outline" title="Teste de 7 dias" onPress={demoAction('Teste grátis ligado.', { proUntil: null, trialEndsAt: Date.now() + 7 * DAY })} />

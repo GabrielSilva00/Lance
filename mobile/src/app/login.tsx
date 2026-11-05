@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api/client';
-import { Button, Field, Icon, Screen, Section, styles, Wordmark, type IconName } from '../components/ui';
+import { Button, Field, Icon, Screen, styles, Wordmark, type IconName } from '../components/ui';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../state/accounts';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
@@ -63,22 +63,12 @@ export default function Login() {
 
   return (
     <Screen scroll top>
-      <View style={{ marginTop: 28, marginBottom: 20 }}>
-        <Wordmark size={44} />
-        <Text style={[styles.h1, { marginTop: 18 }]}>Grave o jogo.{'\n'}Corte o lance.</Text>
-        <Text style={styles.muted}>Um toque salva os últimos 30 segundos.</Text>
+      <View style={{ alignItems: 'center', marginTop: 56, marginBottom: 40 }}>
+        <Wordmark size={52} />
+        <Text style={[styles.muted, { marginTop: 8 }]}>Grave o jogo. Corte o lance.</Text>
       </View>
 
-      <Field
-        label="E-mail"
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoComplete="email"
-        autoCorrect={false}
-        placeholder="voce@email.com"
-      />
+      <Field label="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoCorrect={false} />
       <View>
         <Field
           label="Senha"
@@ -94,10 +84,14 @@ export default function Login() {
         </Pressable>
       </View>
       <Button title="Entrar" big onPress={() => void enter()} loading={busy} disabled={!email || !password} />
-      <Button title="Criar conta grátis" variant="ghost" onPress={() => router.push('/signup')} style={{ marginTop: 8 }} />
-      <Text style={[styles.small, { textAlign: 'center', marginTop: 6 }]}>Conta nova ganha 7 dias de Pro, sem cartão.</Text>
+      <Pressable onPress={() => router.push('/signup')} style={{ paddingVertical: 16, alignItems: 'center' }}>
+        <Text style={styles.muted}>
+          Novo aqui? <Text style={{ color: colors.accent, fontFamily: fonts.heading }}>CRIAR CONTA · 7 DIAS DE PRO</Text>
+        </Text>
+      </Pressable>
 
-      <Section title="Contas de teste" hint={`Toque para entrar. Senha de todas: ${DEMO_PASSWORD}`}>
+      <Text style={[s.demoLabel, { marginTop: 32 }]}>ENTRAR COMO TESTE</Text>
+      <View style={[styles.row, { gap: 8 }]}>
         {DEMO_ACCOUNTS.map((d) => {
           const kind = d.role === 'viewer' ? 'viewer' : d.email.startsWith('pro@') ? 'pro' : 'free';
           return (
@@ -105,30 +99,23 @@ export default function Login() {
               key={d.email}
               onPress={() => void enter(d.email, DEMO_PASSWORD)}
               disabled={busy}
+              accessibilityLabel={`Entrar como ${d.label}`}
               style={({ pressed }) => [s.demo, kind === 'pro' && s.demoPro, pressed && { opacity: 0.7 }]}
             >
-              <View style={[s.demoIcon, kind === 'pro' && { backgroundColor: colors.accent }]}>
-                <Icon name={DEMO_ICON[kind]} size={20} color={kind === 'pro' ? colors.accentInk : colors.fg} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.demoTitle}>{d.label}</Text>
-                <Text style={styles.small}>{d.hint}</Text>
-                <Text style={[styles.small, { color: colors.faint }]}>{d.email}</Text>
-              </View>
-              <Icon name="chevron-forward" size={18} color={colors.faint} />
+              <Icon name={DEMO_ICON[kind]} size={18} color={kind === 'pro' ? colors.accent : colors.muted} />
+              <Text style={s.demoTitle}>{kind === 'viewer' ? 'Torcida' : kind === 'pro' ? 'Pro' : 'Grátis'}</Text>
             </Pressable>
           );
         })}
-      </Section>
+      </View>
 
-      <Pressable onPress={() => setServerOpen((v) => !v)} style={[styles.row, { marginTop: 28, paddingVertical: 8 }]}>
+      <Pressable onPress={() => setServerOpen((v) => !v)} style={[styles.row, { marginTop: 36, paddingVertical: 8, justifyContent: 'center' }]}>
         <Icon name={serverOpen ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.muted} />
-        <Text style={[styles.small, { fontFamily: fonts.label, letterSpacing: 1 }]}>ENTRAR COM SERVIDOR (AVANÇADO)</Text>
+        <Text style={[styles.small, { fontFamily: fonts.label, letterSpacing: 1 }]}>USAR SERVIDOR</Text>
       </Pressable>
       {serverOpen &&
         (!sent ? (
           <View>
-            <Text style={[styles.small, { marginBottom: 10 }]}>Para canal público, link dos jogos ao vivo e pagamentos. O servidor do Lance precisa estar rodando.</Text>
             <Field label="Celular ou e-mail" value={destination} onChangeText={setDestination} keyboardType="email-address" autoCapitalize="none" />
             <Field
               label="Endereço do servidor"
@@ -161,18 +148,8 @@ export default function Login() {
 
 const s = StyleSheet.create({
   eye: { position: 'absolute', right: 14, top: 38 },
-  demo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    marginBottom: 10,
-  },
-  demoPro: { borderColor: colors.accent, borderWidth: 2 },
-  demoIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
-  demoTitle: { color: colors.fg, fontFamily: fonts.heading, fontSize: 18, letterSpacing: 0.5, textTransform: 'uppercase' },
+  demoLabel: { color: colors.faint, fontFamily: fonts.label, fontSize: 12, letterSpacing: 1.4, textAlign: 'center', marginBottom: 10 },
+  demo: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  demoPro: { borderColor: colors.accent },
+  demoTitle: { color: colors.fg, fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.6, textTransform: 'uppercase' },
 });

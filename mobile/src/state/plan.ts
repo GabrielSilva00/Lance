@@ -9,6 +9,8 @@ import type { MyPlan } from '../api/client';
 import type { Account } from './accounts';
 
 export type ProFeature =
+  | 'live' // transmitir ao vivo
+  | 'story' // corte no Story do Instagram
   | 'longCut' // segurar o CORTAR = 60 s
   | 'unlimitedCuts' // mais de FREE_CUTS_PER_GAME cortes por jogo
   | 'missedLong' // "Perdi o lance" além de 2 min
@@ -25,16 +27,18 @@ export const FREE_CUTS_PER_GAME = 10;
 export const FREE_MISSED_MAX_MIN = 2;
 
 export const FEATURE_TEXT: Record<ProFeature, { title: string; text: string }> = {
-  longCut: { title: 'Corte de 60 segundos', text: 'Segurar o CORTAR para salvar 60 s é do Pro. No Grátis, cada toque salva 30 s.' },
+  live: { title: 'Live', text: 'Transmitir no YouTube, Instagram e Facebook.' },
+  story: { title: 'Corte no Story', text: 'Cada corte pronto abre no Story do Instagram.' },
+  longCut: { title: 'Corte de 60 segundos', text: 'Segure o CORTAR para salvar 60 s.' },
   unlimitedCuts: { title: 'Cortes sem limite', text: `No Grátis são até ${FREE_CUTS_PER_GAME} cortes por jogo. O jogo continua gravando normalmente.` },
   missedLong: { title: 'Perdi o lance: até 10 min', text: `No Grátis dá para voltar até ${FREE_MISSED_MAX_MIN} min. No Pro, até 10 min.` },
-  voiceCut: { title: 'Comando de voz "Corta!"', text: 'Fale e o lance é salvo, sem tocar no celular.' },
-  volumeCut: { title: 'Corte pelo controle', text: 'Botão de volume e controle Bluetooth de selfie viram CORTAR.' },
-  customScreens: { title: 'Telas com a sua cara', text: 'Imagem e música próprias no "Já vamos começar" e no intervalo. No Grátis, usa a tela do Lance.' },
-  logos: { title: 'Escudos no placar', text: 'O escudo de cada time no placar da tela, da live e dos cortes.' },
-  fullVideo: { title: 'Jogo inteiro na galeria', text: 'Salvar o vídeo do jogo todo no celular. No Grátis, você salva os cortes e os melhores momentos.' },
-  sellClips: { title: 'Vender cortes', text: 'Quem abre o link vê a prévia protegida e paga no Pix para baixar.' },
-  ai: { title: 'Achar jogador (IA)', text: 'Mande a foto do jogador e a IA separa os lances em que ele aparece.' },
+  voiceCut: { title: 'Comando de voz "Corta!"', text: 'Fale e o lance é salvo.' },
+  volumeCut: { title: 'Corte pelo controle', text: 'Volume ou controle Bluetooth viram CORTAR.' },
+  customScreens: { title: 'Telas com a sua cara', text: 'Sua imagem e música na espera e no intervalo.' },
+  logos: { title: 'Escudos no placar', text: 'Escudo de cada time no placar.' },
+  fullVideo: { title: 'Jogo inteiro na galeria', text: 'Salvar o jogo todo na galeria.' },
+  sellClips: { title: 'Vender cortes', text: 'Cobre no Pix pelos seus cortes.' },
+  ai: { title: 'Achar jogador (IA)', text: 'Ache os lances de um jogador pela foto.' },
 };
 
 export interface Entitlements {
@@ -88,8 +92,25 @@ export function toMyPlan(e: Entitlements): MyPlan {
       { id: 'pro_month', title: 'Pro mensal', description: 'Tudo liberado por 30 dias', priceCents: 1990, priceForYouCents: 1990 },
       { id: 'pro_year', title: 'Pro anual', description: '12 meses', priceCents: 17900, priceForYouCents: 17900 },
       { id: 'team_month', title: 'Time', description: 'Escolinhas e times', priceCents: 4990, priceForYouCents: 4990 },
-      { id: 'game_pass', title: 'Jogo avulso', description: 'Pro só para um jogo', priceCents: 490, priceForYouCents: 490 },
     ] as MyPlan['products'],
     provider: 'fake',
   };
 }
+
+/** Tabela Grátis x Pro (tela de planos). true = tem; texto = tem com limite. */
+export const COMPARISON: Array<{ label: string; free: boolean | string; pro: boolean | string }> = [
+  { label: 'Gravar jogos', free: true, pro: true },
+  { label: 'Placar, tempo e marcações', free: true, pro: true },
+  { label: 'Cortes por jogo', free: `${FREE_CUTS_PER_GAME}`, pro: 'Sem limite' },
+  { label: 'Corte de 60 s (segurar)', free: false, pro: true },
+  { label: 'Perdi o lance', free: `${FREE_MISSED_MAX_MIN} min`, pro: '10 min' },
+  { label: 'Melhores momentos', free: true, pro: true },
+  { label: 'Live (YouTube, Insta, Face)', free: false, pro: true },
+  { label: 'Corte no Story do Instagram', free: false, pro: true },
+  { label: 'Comando de voz "Corta!"', free: false, pro: true },
+  { label: 'Controle Bluetooth e volume', free: false, pro: true },
+  { label: 'Escudos dos times', free: false, pro: true },
+  { label: 'Sua imagem e música na pausa', free: false, pro: true },
+  { label: 'Jogo inteiro na galeria', free: false, pro: true },
+  { label: 'Vender cortes e IA', free: false, pro: true },
+];
