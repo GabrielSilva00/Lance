@@ -102,9 +102,6 @@ export default function ChannelScreen() {
             {!offline && (
               <Button title="Compartilhar canal" icon="share-social-outline" variant="soft" onPress={() => Share.share({ message: `Melhores momentos do ${channel.name}: ${url}` })} />
             )}
-            {!offline && (
-              <Button title="Achar jogador (IA)" icon="sparkles-outline" variant="ghost" onPress={() => router.push('/find-player')} />
-            )}
             {!offline && sales && (
               <Card style={{ marginTop: 10 }}>
                 <SelectCard

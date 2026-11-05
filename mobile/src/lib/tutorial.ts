@@ -144,15 +144,6 @@ export const TUTORIAL: TutorialStep[] = [
     visual: 'sell',
     pro: true,
   },
-  {
-    id: 'ia',
-    name: 'Achar meus lances (IA)',
-    title: 'Mande uma foto, ache os lances.',
-    text: 'Em "Cortes", toque em "Achar jogador". Envie uma foto do jogador com o uniforme do jogo: a IA olha os cortes e separa aqueles em que ele aparece no lance.',
-    tips: ['A IA se guia pelo uniforme, número e cor da camisa, não pelo rosto.', 'Com crianças, só com autorização dos responsáveis.'],
-    visual: 'ai',
-    pro: true,
-  },
 ];
 
 export const tutorialStep = (id: string) => TUTORIAL.find((t) => t.id === id) ?? null;

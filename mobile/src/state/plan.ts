@@ -19,8 +19,7 @@ export type ProFeature =
   | 'customScreens' // imagem e música próprias na espera e no intervalo
   | 'logos' // escudos no placar
   | 'fullVideo' // jogo inteiro na galeria
-  | 'sellClips'
-  | 'ai';
+  | 'sellClips';
 
 export const FREE_CUTS_PER_GAME = 10;
 /** "Perdi o lance" no Grátis: só até 2 minutos atrás. */
@@ -38,7 +37,6 @@ export const FEATURE_TEXT: Record<ProFeature, { title: string; text: string }> =
   logos: { title: 'Escudos no placar', text: 'Escudo de cada time no placar.' },
   fullVideo: { title: 'Jogo inteiro na galeria', text: 'Salvar o jogo todo na galeria.' },
   sellClips: { title: 'Vender cortes', text: 'Cobre no Pix pelos seus cortes.' },
-  ai: { title: 'Achar jogador (IA)', text: 'Ache os lances de um jogador pela foto.' },
 };
 
 export interface Entitlements {
@@ -112,5 +110,5 @@ export const COMPARISON: Array<{ label: string; free: boolean | string; pro: boo
   { label: 'Escudos dos times', free: false, pro: true },
   { label: 'Sua imagem e música na pausa', free: false, pro: true },
   { label: 'Jogo inteiro na galeria', free: false, pro: true },
-  { label: 'Vender cortes e IA', free: false, pro: true },
+  { label: 'Vender cortes', free: false, pro: true },
 ];

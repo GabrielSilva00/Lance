@@ -33,7 +33,6 @@ são uma proposta: dá para mudar em `mobile/src/state/plan.ts` sem mexer nas te
 | Melhores momentos (juntar os cortes) | ✓ | ✓ |
 | Jogo inteiro salvo na galeria | — (fica no app) | ✓ |
 | Vender cortes (precisa do servidor) | — | ✓ |
-| Achar jogador com IA (precisa do servidor) | — | ✓ |
 
 Por quê: o Grátis resolve o básico (gravar, cortar, mandar no WhatsApp). O Pro
 ganha em **conforto** (voz, controle, 60 s, sem limite) e **aparência** (escudos,

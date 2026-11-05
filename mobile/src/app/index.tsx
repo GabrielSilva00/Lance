@@ -312,7 +312,6 @@ export function HomeView(p: {
       <View style={[s.pad, { gap: 8 }]}>
         <Guide icon="school-outline" title="Como usar cada botão" sub="CORTAR, voz, controle, placar" onPress={() => router.push('/help')} />
         <Guide icon="logo-youtube" title="Live no YouTube e Instagram" sub="Passo a passo com links" onPress={() => router.push('/live-help')} />
-        {!p.offline && <Guide icon="sparkles-outline" title="Achar meus lances com IA" sub="Mande a foto do jogador" onPress={() => router.push('/find-player')} />}
       </View>
     </ScrollView>
   );
