@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, Easing, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, formatBRL, type DisplaySettings, type Game, type MyPlan } from '../../../api/client';
 import { Icon, ToggleRow, type IconName } from '../../../components/ui';
@@ -316,6 +316,17 @@ function Recorder({ game }: { game: Game }) {
 
   // ---------- abertura: "Já vamos começar" até tocar em COMEÇAR ----------
   const [phase, setPhase] = useState<'loading' | 'intro' | 'countdown' | 'game'>('loading');
+  // Estado atual (não o da renderização antiga): um toque ou "perdeu o foco" atrasado
+  // não pode trazer a tela de abertura de volta com o jogo já rolando.
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const pausedRef = useRef(pausedAt);
+  pausedRef.current = pausedAt;
+  /** Garante que o nativo mostra o que o jogo pede agora (câmera ou tela de intervalo). */
+  const syncNativePause = () => {
+    if (phaseRef.current !== 'game' || pausedRef.current != null) return;
+    void LanceCamera.setPause({ paused: false, audio: 'silence' }).catch(() => {});
+  };
   const [count, setCount] = useState<number | null>(null);
   const [intro, setIntro] = useState<PauseSettings>(DEFAULT_INTRO);
   const [introBusy, setIntroBusy] = useState(false);
@@ -325,10 +336,12 @@ function Recorder({ game }: { game: Game }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const matchLine = `${game.homeTeam.name} x ${game.awayTeam.name}`;
   const showIntro = async (p: PauseSettings) => {
+    if (phaseRef.current !== 'intro' && phaseRef.current !== 'countdown') return;
     const warning = await LanceCamera.setPause({ paused: true, imageUri: p.imageUri, title: p.title, subtitle: p.subtitle || matchLine, audio: p.audio, audioUri: p.audioUri }).catch(
       (e: Error) => e.message,
     );
     if (warning) toast.show(warning, 'error');
+    syncNativePause(); // o jogo começou enquanto a abertura carregava: volta para a câmera
   };
   // assim que a câmera começa, quem assiste já vê a abertura (e o vídeo do jogo ainda não grava)
   useEffect(() => {
@@ -339,8 +352,13 @@ function Recorder({ game }: { game: Game }) {
   const changeIntro = (p: PauseSettings) => {
     setIntro(p);
     void savePause(p, 'intro');
-    if (phase === 'intro' && introShown.current) void showIntro(p);
+    if (phaseRef.current === 'intro' && introShown.current) void showIntro(p);
   };
+  // Voltou ao app (ex.: depois do WhatsApp): confere se o vídeo está na câmera.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && syncNativePause());
+    return () => sub.remove();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // COMEÇAR: contagem 3, 2, 1 na tela de quem grava (quem assiste segue vendo a abertura) e começa.
   const startMatch = () => setPhase('countdown');
   useEffect(() => {
@@ -366,7 +384,9 @@ function Recorder({ game }: { game: Game }) {
       } finally {
         setIntroBusy(false);
         setCount(null);
+        phaseRef.current = 'game';
         setPhase('game');
+        syncNativePause();
       }
     }, 1000);
     return () => clearInterval(t);

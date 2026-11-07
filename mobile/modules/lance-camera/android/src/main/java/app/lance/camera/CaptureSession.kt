@@ -23,6 +23,7 @@ import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.generic.GenericStream
 import com.pedro.library.util.QueueAwareBitrateAdapter
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 internal data class SessionOptions(
   val height: Int,
@@ -69,6 +70,8 @@ internal class CaptureSession(
   private val pauseFilter = ImageFilterRender()
   private var pauseBitmap: Bitmap? = null
   @Volatile private var paused = false
+  /** Ordem dos pedidos de pausa: só o último vale (um pedido lento não desfaz um mais novo). */
+  private val pauseSeq = AtomicInteger(0)
   @Volatile private var pauseAudio: PauseAudio? = null
   /** Na pausa: "mic" deixa o som ambiente; senão silêncio ou a música. */
   @Volatile private var pauseKeepsMic = false
@@ -355,6 +358,7 @@ internal class CaptureSession(
     record: Boolean,
     done: (String?) -> Unit,
   ) {
+    val seq = pauseSeq.incrementAndGet()
     Thread({
       // decodificar a música pode levar alguns segundos: fora da thread principal
       val mic = stream.audioSource as? MicrophoneSource
@@ -363,7 +367,8 @@ internal class CaptureSession(
       val vh = if (options.portrait) width else height
       val screen = if (on) PauseScreen.draw(vw, vh, imagePath, title, subtitle) else null
       main.post {
-        if (stopped) {
+        if (stopped || seq != pauseSeq.get()) {
+          // sessão encerrada ou já chegou um pedido mais novo: este fica sem efeito
           screen?.recycle()
           done(null)
           return@post
