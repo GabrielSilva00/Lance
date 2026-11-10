@@ -266,6 +266,7 @@ function Recorder({ game }: { game: Game }) {
       return;
     }
     const a = LanceCamera.addListener('onVoiceCut', () => cutRef.current(undefined, { via: 'voz' }));
+    const c = LanceCamera.addListener('onVoiceReplay', () => void replayRef.current('voz'));
     const b = LanceCamera.addListener('onVoiceState', (e) => {
       setVoiceState(e.state);
       if (e.state === 'unavailable' && e.message) toast.show(e.message, 'error');
@@ -274,6 +275,7 @@ function Recorder({ game }: { game: Game }) {
     return () => {
       a.remove();
       b.remove();
+      c.remove();
       LanceCamera.setVoiceCut?.(false);
     };
   }, [buttons.voiceCut]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -417,6 +419,21 @@ function Recorder({ game }: { game: Game }) {
     }
   };
 
+  // Replay: os últimos segundos de novo, em câmera lenta, para quem assiste (Pro).
+  const replaying = r.replayState === 'playing';
+  const doReplay = async (via?: string) => {
+    if (!pro) return proOnly('replay', 'O CORTAR continua salvando os lances.');
+    if (pausedRef.current != null) return toast.show('Volte do intervalo para mostrar o replay', 'info');
+    if (r.replayState === 'idle') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      toast.show(`Replay no ar${via ? ` · ${via}` : ''}`, 'info');
+    }
+    const err = await r.replay();
+    if (err) toast.show(err, 'error');
+  };
+  const replayRef = useRef(doReplay);
+  replayRef.current = doReplay;
+
   // Música da abertura/intervalo também toca no celular de quem grava (para saber o que a live está ouvindo).
   const screenMusic = phase === 'intro' || phase === 'countdown' ? intro : pausedAt != null ? pause : null;
   useMusic(screenMusic?.audio === 'file' ? screenMusic.audioUri : null, screenMusic != null && r.recordingSince != null, 0.5);
@@ -543,7 +560,38 @@ function Recorder({ game }: { game: Game }) {
             />
     </View>
   ) : null;
-  const cutSize = landscape ? 108 : 112;
+  const cutSize = landscape ? 78 : 82;
+  const statusRow = (
+      <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]} pointerEvents="box-none">
+        <RecBadge since={r.recordingSince} now={now} />
+        {buttons.voiceCut && voiceState === 'listening' && (
+          <View style={[s.badge, { paddingHorizontal: 8 }]} accessibilityLabel='Ouvindo "Corta!" e "Replay"'>
+            <Icon name="mic" size={13} color={colors.accent} />
+          </View>
+        )}
+        {streaming && <LivePill state={r.liveState} platform={PLATFORMS[platform].name} supported={LanceCamera.supportsLive} onPress={toggleLive} />}
+        {replaying && (
+          <View style={[s.badge, { backgroundColor: colors.accent }]}>
+            <Text style={[s.badgeText, { color: colors.accentInk }]}>REPLAY NO AR</Text>
+          </View>
+        )}
+        {isSimulated && (
+          <View style={[s.badge, { backgroundColor: colors.warn }]}>
+            <Text style={[s.badgeText, { color: '#111' }]}>SIMULADOR</Text>
+          </View>
+        )}
+      </View>
+  );
+  const replayButton = (
+    <RoundAction
+      icon={replaying ? 'videocam' : 'repeat'}
+      label={replaying ? 'Ao vivo' : 'Replay'}
+      active={replaying}
+      busy={r.replayState === 'preparing'}
+      locked={!pro}
+      onPress={() => void doReplay()}
+    />
+  );
 
   const tags = (vertical: boolean) =>
     buttons.showTags ? (
@@ -580,87 +628,78 @@ function Recorder({ game }: { game: Game }) {
           },
         ]}
       >
-        {/* topo: só estado e as duas ações fixas */}
+        {/* topo: estado à esquerda, ferramentas discretas à direita */}
         <View style={[s.row, { alignItems: 'flex-start' }]}>
-          <View style={[s.row, { flex: 1, flexWrap: 'wrap' }]}>
-            <RecBadge since={r.recordingSince} now={now} />
-            {buttons.voiceCut && voiceState === 'listening' && (
-              <View style={s.badge} accessibilityLabel='Ouvindo "Corta!"'>
-                <Icon name="mic" size={15} color={colors.accent} />
-              </View>
+          <View style={{ flex: 1, paddingTop: landscape ? 44 : 52, gap: 8 }} pointerEvents="box-none">
+            {/* fica abaixo do placar que aparece no vídeo */}
+            {warnings.length > 0 && (
+              <Pressable
+                onPress={() =>
+                  Alert.alert('Avisos', warnings.join('\n\n'), [
+                    ...(r.cameraError ? [{ text: 'Abrir configurações', onPress: () => void Linking.openSettings() }] : []),
+                    ...(r.rec?.suggestSaver && !saver
+                      ? [
+                          {
+                            text: 'Ativar modo economia',
+                            onPress: () => setSaver(true),
+                          },
+                        ]
+                      : []),
+                    { text: 'OK' },
+                  ])
+                }
+                style={s.warnChip}
+              >
+                <Icon name="warning" size={14} color="#111" />
+                <Text style={s.warnText} numberOfLines={1}>
+                  {warnings[0]}
+                  {warnings.length > 1 ? ` (+${warnings.length - 1})` : ''}
+                </Text>
+              </Pressable>
             )}
-            {streaming && <LivePill state={r.liveState} platform={PLATFORMS[platform].name} supported={LanceCamera.supportsLive} onPress={toggleLive} />}
-            {isSimulated && (
-              <View style={[s.badge, { backgroundColor: colors.warn }]}>
-                <Text style={[s.badgeText, { color: '#111' }]}>SIMULADOR</Text>
-              </View>
+
+            {!hintSeen && (
+              <Pressable
+                style={s.hint}
+                onPress={() => {
+                  setHintSeen(true);
+                  void savePrefs({ extrasHintSeen: true });
+                }}
+              >
+                <Text style={s.hintText}>Só o essencial na tela. Marcações, "Perdi o lance", voz e controle: ligue em</Text>
+                <Icon name="options-outline" size={15} color={colors.accentInk} />
+                <Icon name="close" size={16} color={colors.accentInk} />
+              </Pressable>
             )}
           </View>
-          {buttons.showMissed && <SquareButton icon="play-back" label="Perdi o lance" onPress={() => setMissedOpen(true)} />}
-          <SquareButton icon="camera-reverse-outline" label="Inverter a câmera" onPress={() => void flipCamera()} />
-          <SquareButton icon={micMuted ? 'mic-off' : 'mic'} label={micMuted ? 'Ligar o microfone' : 'Desligar o microfone'} active={micMuted} onPress={toggleMic} />
-          <SquareButton icon="pause" label="Pausar" onPress={() => void applyPause(true)} />
-          <SquareButton icon="options-outline" label="Ajustes" onPress={() => setSettingsOpen(true)} />
-          <SquareButton icon="stop" label="Encerrar" danger onPress={finish} />
+          <View style={[s.toolbar, landscape ? null : { flexDirection: 'column' }]}>
+            <ToolButton icon="camera-reverse-outline" label="Inverter a câmera" onPress={() => void flipCamera()} />
+            <ToolButton icon={micMuted ? 'mic-off' : 'mic-outline'} label={micMuted ? 'Ligar o microfone' : 'Desligar o microfone'} active={micMuted} onPress={toggleMic} />
+            <ToolButton icon="pause" label="Intervalo" onPress={() => void applyPause(true)} />
+            <ToolButton icon="options-outline" label="Ajustes" onPress={() => setSettingsOpen(true)} />
+            <ToolButton icon="stop" label="Encerrar" danger onPress={finish} />
+          </View>
         </View>
 
         <Toast msg={toast.msg} y={toast.y} />
 
-        {warnings.length > 0 && (
-          <Pressable
-            onPress={() =>
-              Alert.alert('Avisos', warnings.join('\n\n'), [
-                ...(r.cameraError ? [{ text: 'Abrir configurações', onPress: () => void Linking.openSettings() }] : []),
-                ...(r.rec?.suggestSaver && !saver
-                  ? [
-                      {
-                        text: 'Ativar modo economia',
-                        onPress: () => setSaver(true),
-                      },
-                    ]
-                  : []),
-                { text: 'OK' },
-              ])
-            }
-            style={s.warnChip}
-          >
-            <Icon name="warning" size={14} color="#111" />
-            <Text style={s.warnText} numberOfLines={1}>
-              {warnings[0]}
-              {warnings.length > 1 ? ` (+${warnings.length - 1})` : ''}
-            </Text>
-          </Pressable>
-        )}
-
-        {!hintSeen && (
-          <Pressable
-            style={s.hint}
-            onPress={() => {
-              setHintSeen(true);
-              void savePrefs({ extrasHintSeen: true });
-            }}
-          >
-            <Text style={s.hintText}>Só o essencial na tela. Marcações, "Perdi o lance", voz e controle: ligue em</Text>
-            <Icon name="options-outline" size={15} color={colors.accentInk} />
-            <Icon name="close" size={16} color={colors.accentInk} />
-          </Pressable>
-        )}
-
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         {landscape ? (
-          <View style={{ marginRight: cutSize + 24 + (buttons.showTags ? 100 : 0), gap: 8 }} pointerEvents="box-none">
+          <View style={{ marginRight: cutSize + 90 + (buttons.showTags ? 96 : 0), gap: 8 }} pointerEvents="box-none">
+            {statusRow}
             <RecentStrip items={r.recent} />
             {bug}
           </View>
         ) : (
-          <View style={{ gap: 12 }} pointerEvents="box-none">
+          <View style={{ gap: 10 }} pointerEvents="box-none">
+            {statusRow}
             <RecentStrip items={r.recent} />
-            <View style={[s.row, { alignItems: 'flex-end', gap: 10 }]} pointerEvents="box-none">
-              <View style={{ flex: 1 }} pointerEvents="box-none">
-                {bug}
-              </View>
+            {bug}
+            <View style={s.shutterRow} pointerEvents="box-none">
+              <View style={s.sideSlot}>{buttons.showMissed && <RoundAction icon="play-back" label="Perdi" onPress={() => setMissedOpen(true)} />}</View>
               <CutButton seconds={seconds} size={cutSize} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} />
+              <View style={s.sideSlot}>{replayButton}</View>
             </View>
             {tags(false)}
           </View>
@@ -674,13 +713,17 @@ function Recorder({ game }: { game: Game }) {
             s.rightColumn,
             {
               right: insets.right + 14,
-              top: insets.top + 64,
+              top: insets.top + 60,
               bottom: insets.bottom + 12,
             },
           ]}
         >
           {tags(true)}
-          <CutButton seconds={seconds} size={cutSize} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} />
+          <View style={{ alignItems: 'center', gap: 12 }} pointerEvents="box-none">
+            {replayButton}
+            <CutButton seconds={seconds} size={cutSize} onPress={() => cut()} onLongPress={() => cut(undefined, { seconds: LONG_SECONDS })} />
+            {buttons.showMissed && <RoundAction icon="play-back" label="Perdi" onPress={() => setMissedOpen(true)} />}
+          </View>
         </View>
       )}
 
@@ -829,14 +872,28 @@ function LivePill(p: { state: string; platform: string; supported: boolean; onPr
   );
 }
 
-function SquareButton(p: { icon: IconName; label: string; onPress: () => void; danger?: boolean; active?: boolean }) {
+/** Botão de ferramenta discreto (barra de cima). */
+function ToolButton(p: { icon: IconName; label: string; onPress: () => void; danger?: boolean; active?: boolean }) {
   return (
-    <Pressable
-      onPress={p.onPress}
-      accessibilityLabel={p.label}
-      style={({ pressed }) => [s.square, p.danger && { backgroundColor: colors.rec, borderColor: colors.rec }, p.active && { borderColor: colors.rec }, pressed && s.pressed]}
-    >
-      <Icon name={p.icon} size={p.danger ? 16 : 20} color={p.active ? colors.rec : '#fff'} />
+    <Pressable onPress={p.onPress} accessibilityLabel={p.label} hitSlop={4} style={({ pressed }) => [s.tool, p.active && s.toolActive, pressed && s.pressed]}>
+      {p.danger ? <View style={s.stopSquare} /> : <Icon name={p.icon} size={19} color={p.active ? colors.rec : '#fff'} />}
+    </Pressable>
+  );
+}
+
+/** Ação ao lado do CORTAR (Replay, Perdi o lance): círculo com rótulo. */
+function RoundAction(p: { icon: IconName; label: string; onPress: () => void; active?: boolean; busy?: boolean; locked?: boolean }) {
+  return (
+    <Pressable onPress={p.onPress} accessibilityLabel={p.label} style={({ pressed }) => [{ alignItems: 'center', gap: 3 }, pressed && s.pressed]}>
+      <View style={[s.round, p.active && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+        {p.busy ? <ActivityIndicator size="small" color="#fff" /> : <Icon name={p.icon} size={20} color={p.active ? colors.accentInk : '#fff'} />}
+        {p.locked && (
+          <View style={s.roundLock}>
+            <Text style={s.roundLockText}>PRO</Text>
+          </View>
+        )}
+      </View>
+      <Text style={s.roundLabel}>{p.label}</Text>
     </Pressable>
   );
 }
@@ -860,19 +917,9 @@ function CutButton(p: { seconds: number; onPress: () => void; onLongPress: () =>
       accessibilityRole="button"
       accessibilityLabel={`Salvar os últimos ${p.seconds} segundos. Segure para ${LONG_SECONDS} segundos`}
     >
-      <Animated.View
-        style={[
-          s.cutRing,
-          {
-            width: p.size,
-            height: p.size,
-            borderRadius: 12,
-            transform: [{ scale }],
-          },
-        ]}
-      >
-        <View style={[s.cutInner, { borderRadius: 8 }]}>
-          <Text style={[s.cutText, p.size < 140 && { fontSize: 26 }]}>CORTAR</Text>
+      <Animated.View style={[s.cutRing, { width: p.size, height: p.size, borderRadius: p.size / 2, transform: [{ scale }] }]}>
+        <View style={[s.cutInner, { borderRadius: p.size / 2 }]}>
+          <Text style={s.cutText}>CORTAR</Text>
           <Text style={s.cutSub}>{p.seconds}s</Text>
         </View>
       </Animated.View>
@@ -909,7 +956,7 @@ function ScoreBug(p: {
       >
         {logo ? <Image source={{ uri: logo }} style={s.bugLogo} /> : <View style={[s.bugBar, { backgroundColor: t.color ?? colors.muted }]} />}
         <Text style={s.bugName} numberOfLines={1}>
-          {(t.shortName ?? t.name).slice(0, 10)}
+          {(t.shortName ?? t.name).slice(0, p.stacked ? 7 : 10)}
         </Text>
         <Text style={s.bugNum}>{side === 'home' ? p.score.home : p.score.away}</Text>
       </Pressable>
@@ -943,15 +990,6 @@ function ScoreBug(p: {
       {team('away')}
     </>
   ) : null;
-  // Em pé (estreito): tempo embaixo dos times, para não esbarrar no CORTAR.
-  if (p.stacked && teams && clock) {
-    return (
-      <View style={{ gap: 4, alignSelf: 'flex-start' }}>
-        <View style={s.bug}>{teams}</View>
-        <View style={[s.bug, { alignSelf: 'flex-start' }]}>{clock}</View>
-      </View>
-    );
-  }
   return (
     <View style={s.bug}>
       {teams}
@@ -1415,24 +1453,19 @@ const s = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
     backgroundColor: BAR,
-    height: 36,
-    paddingHorizontal: 11,
-    borderRadius: 4,
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 15,
   },
   badgeText: {
     color: '#fff',
     fontFamily: fonts.heading,
-    fontSize: 16,
-    letterSpacing: 1,
+    fontSize: 14,
+    letterSpacing: 0.8,
   },
-  recDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.rec,
-  },
+  recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.rec },
   liveIdle: { borderWidth: 1, borderColor: colors.rec },
   liveDot: {
     width: 9,
@@ -1440,16 +1473,32 @@ const s = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: colors.rec,
   },
-  square: {
-    width: 42,
-    height: 42,
-    borderRadius: 4,
-    backgroundColor: BAR,
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(8,9,11,0.5)',
+    borderRadius: 22,
+    padding: 3,
+    gap: 2,
+  },
+  tool: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  toolActive: { backgroundColor: 'rgba(229,57,53,0.22)' },
+  stopSquare: { width: 13, height: 13, borderRadius: 2, backgroundColor: colors.rec },
+  round: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'rgba(8,9,11,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: LINE,
   },
+  roundLock: { position: 'absolute', top: -5, right: -8, backgroundColor: colors.accent, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
+  roundLockText: { color: colors.accentInk, fontFamily: fonts.heading, fontSize: 9, letterSpacing: 0.5 },
+  roundLabel: { color: '#fff', fontFamily: fonts.heading, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3 },
+  shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  sideSlot: { width: 64, alignItems: 'center' },
 
   toast: {
     alignSelf: 'center',
@@ -1503,32 +1552,33 @@ const s = StyleSheet.create({
   bug: {
     flexDirection: 'row',
     alignItems: 'stretch',
+    alignSelf: 'flex-start',
     backgroundColor: BAR,
-    borderRadius: 4,
+    borderRadius: 6,
     overflow: 'hidden',
-    height: 42,
+    height: 34,
   },
   bugTeam: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingRight: 10,
+    gap: 6,
+    paddingRight: 8,
   },
-  bugBar: { width: 5, alignSelf: 'stretch' },
-  bugLogo: { width: 26, height: 26, marginLeft: 6, borderRadius: 2 },
+  bugBar: { width: 4, alignSelf: 'stretch' },
+  bugLogo: { width: 20, height: 20, marginLeft: 6, borderRadius: 2 },
   bugName: {
     color: '#fff',
     fontFamily: fonts.heading,
-    fontSize: 16,
+    fontSize: 13,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
-    maxWidth: 92,
+    maxWidth: 78,
   },
   bugNum: {
     color: '#fff',
     fontFamily: fonts.display,
-    fontSize: 26,
-    minWidth: 18,
+    fontSize: 20,
+    minWidth: 14,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -1536,8 +1586,8 @@ const s = StyleSheet.create({
   bugClock: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
+    gap: 3,
+    paddingHorizontal: 8,
     borderLeftWidth: 1,
     borderLeftColor: LINE,
   },
@@ -1545,17 +1595,17 @@ const s = StyleSheet.create({
   bugClockText: {
     color: '#fff',
     fontFamily: fonts.heading,
-    fontSize: 17,
-    letterSpacing: 0.5,
+    fontSize: 14,
+    letterSpacing: 0.4,
   },
   bugPeriod: {
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     borderLeftWidth: 1,
     borderLeftColor: LINE,
   },
 
-  cutRing: { padding: 5, backgroundColor: '#fff' },
+  cutRing: { padding: 4, backgroundColor: 'rgba(255,255,255,0.92)' },
   cutInner: {
     flex: 1,
     backgroundColor: colors.rec,
@@ -1565,14 +1615,14 @@ const s = StyleSheet.create({
   cutText: {
     color: '#fff',
     fontFamily: fonts.display,
-    fontSize: 32,
+    fontSize: 17,
     includeFontPadding: false,
   },
   cutSub: {
-    color: 'rgba(255,255,255,0.9)',
+    color: 'rgba(255,255,255,0.85)',
     fontFamily: fonts.heading,
-    fontSize: 15,
-    letterSpacing: 1,
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
 
   rightColumn: {
@@ -1583,35 +1633,35 @@ const s = StyleSheet.create({
   },
   tagRow: { flexDirection: 'row', gap: 6 },
   tag: {
-    backgroundColor: BAR,
-    minWidth: 72,
-    height: 40,
-    borderRadius: 4,
-    paddingHorizontal: 6,
+    backgroundColor: 'rgba(8,9,11,0.55)',
+    minWidth: 64,
+    height: 32,
+    borderRadius: 16,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: LINE,
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   tagText: {
     color: '#fff',
     fontFamily: fonts.heading,
-    fontSize: 16,
-    letterSpacing: 1,
+    fontSize: 13,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
 
   clipCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: BAR,
-    borderRadius: 4,
+    borderRadius: 15,
     paddingHorizontal: 10,
-    height: 36,
+    height: 30,
     borderLeftWidth: 3,
     borderLeftColor: LINE,
-    maxWidth: 240,
+    maxWidth: 220,
   },
   clipTitle: {
     color: '#fff',

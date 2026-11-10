@@ -10,6 +10,7 @@ import type { Account } from './accounts';
 
 export type ProFeature =
   | 'live' // transmitir ao vivo
+  | 'replay' // replay do lance para quem assiste
   | 'story' // corte no Story do Instagram
   | 'longCut' // segurar o CORTAR = 60 s
   | 'unlimitedCuts' // mais de FREE_CUTS_PER_GAME cortes por jogo
@@ -27,6 +28,7 @@ export const FREE_MISSED_MAX_MIN = 2;
 
 export const FEATURE_TEXT: Record<ProFeature, { title: string; text: string }> = {
   live: { title: 'Live', text: 'Transmitir no YouTube, Instagram e Facebook.' },
+  replay: { title: 'Replay', text: 'Mostra o lance de novo, em câmera lenta, para quem assiste.' },
   story: { title: 'Corte no Story', text: 'Cada corte pronto abre no Story do Instagram.' },
   longCut: { title: 'Corte de 60 segundos', text: 'Segure o CORTAR para salvar 60 s.' },
   unlimitedCuts: { title: 'Cortes sem limite', text: `No Grátis são até ${FREE_CUTS_PER_GAME} cortes por jogo. O jogo continua gravando normalmente.` },
@@ -104,6 +106,7 @@ export const COMPARISON: Array<{ label: string; free: boolean | string; pro: boo
   { label: 'Perdi o lance', free: `${FREE_MISSED_MAX_MIN} min`, pro: '10 min' },
   { label: 'Melhores momentos', free: true, pro: true },
   { label: 'Live (YouTube, Insta, Face)', free: false, pro: true },
+  { label: 'Replay do lance (botão ou voz)', free: false, pro: true },
   { label: 'Corte no Story do Instagram', free: false, pro: true },
   { label: 'Comando de voz "Corta!"', free: false, pro: true },
   { label: 'Controle Bluetooth e volume', free: false, pro: true },

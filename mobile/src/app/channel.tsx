@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, Share, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, Share, Text, useWindowDimensions, View } from 'react-native';
 import { api, formatBRL, getApiUrl, type Clip, type Sales } from '../api/client';
 import { Avatar, Button, Card, Icon, Screen, styles, SelectCard } from '../components/ui';
+import { VideoThumb } from '../components/VideoThumb';
 import { offerUpgrade } from '../state/checkout';
 import { useSession } from '../state/session';
 import { colors, fonts } from '../theme';
@@ -16,9 +17,9 @@ function Stat(p: { value: number; label: string }) {
   );
 }
 
-function ClipTile({ clip }: { clip: Clip }) {
+function ClipTile({ clip, width }: { clip: Clip; width: number }) {
   return (
-    <Pressable style={({ pressed }) => [{ flex: 1, marginVertical: 6 }, pressed && { opacity: 0.7 }]} onPress={() => router.push(`/clip/${clip.id}`)}>
+    <Pressable style={({ pressed }) => [{ width, marginVertical: 6 }, pressed && { opacity: 0.7 }]} onPress={() => router.push(`/clip/${clip.id}`)}>
       <View style={{ borderRadius: 6, overflow: 'hidden', backgroundColor: colors.surface }}>
         <View>
           {clip.forSale && (
@@ -26,19 +27,10 @@ function ClipTile({ clip }: { clip: Clip }) {
               <Text style={{ color: colors.accentInk, fontFamily: fonts.heading, fontSize: 12 }}>{formatBRL(clip.forSale.priceCents)}</Text>
             </View>
           )}
-          {clip.thumbUrl ? (
-            <Image source={{ uri: clip.thumbUrl }} style={{ aspectRatio: 16 / 9 }} />
-          ) : (
-            <View style={{ aspectRatio: 16 / 9, backgroundColor: '#000' }} />
-          )}
-          <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 36, height: 36, borderRadius: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="play" size={18} color={colors.accentInk} />
-            </View>
-          </View>
+          <VideoThumb uri={clip.thumbUrl} style={{ borderRadius: 0 }} playIcon />
         </View>
         <View style={{ padding: 10, gap: 2 }}>
-          <Text numberOfLines={2} style={[styles.p, { fontSize: 14 }]}>
+          <Text numberOfLines={2} style={[styles.p, { fontSize: 14, minHeight: 38 }]}>
             {clip.title}
           </Text>
           <View style={styles.row}>
@@ -55,6 +47,9 @@ export default function ChannelScreen() {
   const { channel, signOut, offline, setChannel } = useSession();
   const [clips, setClips] = useState<Clip[]>([]);
   const [sales, setSales] = useState<Sales | null>(null);
+  // duas colunas sempre do mesmo tamanho (o último corte não estica sozinho)
+  const { width: screenW } = useWindowDimensions();
+  const tileW = Math.floor((Math.min(screenW, 720) - 40 - 10) / 2);
 
   useFocusEffect(
     useCallback(() => {
@@ -139,7 +134,7 @@ export default function ChannelScreen() {
             <Text style={[styles.muted, { marginTop: 8, textAlign: 'center' }]}>Seus cortes aparecem aqui.</Text>
           </Card>
         }
-        renderItem={({ item }) => <ClipTile clip={item} />}
+        renderItem={({ item }) => <ClipTile clip={item} width={tileW} />}
         ListFooterComponent={
           <Button title={offline ? 'Sair do modo sem servidor' : 'Sair'} icon="log-out-outline" variant="ghost" onPress={signOut} style={{ marginTop: 24 }} />
         }

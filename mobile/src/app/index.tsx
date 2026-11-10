@@ -1,6 +1,6 @@
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type Clip, type Game, type MyPlan } from '../api/client';
 import { Avatar, Icon, Wordmark, type IconName } from '../components/ui';
@@ -15,6 +15,7 @@ import { DEFAULT_PREFS, isOnboarded, loadPrefs, savePrefs, type RecorderPrefs } 
 import type { Entitlements } from '../state/plan';
 import { proOnly } from '../lib/upsell';
 import { useSession } from '../state/session';
+import { VideoThumb } from '../components/VideoThumb';
 import { colors, fonts } from '../theme';
 
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -261,16 +262,7 @@ export function HomeView(p: {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
           {p.clips.slice(0, 10).map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.8 }]}>
-              {c.thumbUrl ? (
-                <Image source={{ uri: c.thumbUrl }} style={s.clipImg} />
-              ) : (
-                <View style={[s.clipImg, s.clipNoImg]}>
-                  <Icon name="play" size={22} color={colors.accent} />
-                </View>
-              )}
-              <View style={s.clipPlay}>
-                <Icon name="play" size={12} color={colors.accentInk} />
-              </View>
+              <VideoThumb uri={c.thumbUrl} style={{ width: 168 }} ratio={16 / 10} playIcon />
               {c.durationSec != null && <Text style={s.clipDur}>{Math.round(c.durationSec)}s</Text>}
               <Text style={s.clipTitle} numberOfLines={2}>
                 {c.title}
@@ -368,7 +360,7 @@ function GameRow({ game, onHide, thumb }: { game: Game & { createdAt?: number };
     >
       {/* miniatura do jogo com a data por cima */}
       <View style={s.gameThumb}>
-        {thumb ? <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} /> : null}
+        {thumb ? <VideoThumb uri={thumb} style={[StyleSheet.absoluteFill, { borderRadius: 0 }]} /> : null}
         <View style={s.dateBadge}>
           <Text style={s.dateDay}>{String(d.getDate()).padStart(2, '0')}</Text>
           <Text style={s.dateMonth}>{MONTHS[d.getMonth()]}</Text>
@@ -456,9 +448,6 @@ const s = StyleSheet.create({
   sectionAction: { color: colors.accent, fontFamily: fonts.heading, fontSize: 14, letterSpacing: 1 },
 
   clip: { width: 168 },
-  clipImg: { width: 168, aspectRatio: 16 / 10, borderRadius: 6, backgroundColor: '#000' },
-  clipNoImg: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  clipPlay: { position: 'absolute', left: 8, top: 8, width: 24, height: 24, borderRadius: 3, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   clipDur: {
     position: 'absolute',
     right: 8,

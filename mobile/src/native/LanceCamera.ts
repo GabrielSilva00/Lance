@@ -65,6 +65,10 @@ export interface LanceCameraEvents {
   onVoiceState: (e: { state: 'listening' | 'off' | 'unavailable'; message?: string | null }) => void;
   /** Botão CORTAR da notificação (app em segundo plano). */
   onNotificationCut: (e: Record<string, never>) => void;
+  /** Ouviu "Replay". */
+  onVoiceReplay: (e: { text: string }) => void;
+  /** Replay no ar (playing) ou terminou (ended). */
+  onReplayState: (e: { state: 'playing' | 'ended'; durationMs?: number }) => void;
 }
 
 export interface LanceCameraModule {
@@ -97,6 +101,13 @@ export interface LanceCameraModule {
    * Devolve um aviso (ex.: música que não deu para tocar) ou null.
    */
   setPause(opts: PauseOptions): Promise<string | null>;
+  /**
+   * Replay: toca o vídeo por cima da câmera (live e gravação), com o selo
+   * REPLAY e o placar. speed < 1 = câmera lenta. false se não deu para tocar.
+   */
+  playReplay?(videoUri: string, speed: number): Promise<boolean>;
+  /** Encerra o replay e volta para a câmera. */
+  stopReplay?(): void;
   /** Troca a câmera (traseira <-> frontal) sem parar a gravação nem a live. */
   switchCamera?(): Promise<'front' | 'back'>;
   /** Texto da notificação fixa que mantém a gravação/live em segundo plano. */
@@ -157,6 +168,16 @@ class SimulatedCamera implements LanceCameraModule {
   setVolumeCut() {}
   setMicMuted() {}
   private facing: 'front' | 'back' = 'back';
+  private replayTimer: ReturnType<typeof setTimeout> | null = null;
+  async playReplay() {
+    this.emit('onReplayState', { state: 'playing', durationMs: 4000 });
+    this.replayTimer = setTimeout(() => this.emit('onReplayState', { state: 'ended' }), 4000);
+    return true;
+  }
+  stopReplay() {
+    if (this.replayTimer) clearTimeout(this.replayTimer);
+    this.emit('onReplayState', { state: 'ended' });
+  }
   async switchCamera() {
     this.facing = this.facing === 'back' ? 'front' : 'back';
     return this.facing;

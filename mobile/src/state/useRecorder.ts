@@ -21,6 +21,9 @@ import { LanceCamera, type LiveState } from '../native/LanceCamera';
 
 /** Pedaços de 4 s: cada troca de arquivo no CameraX custa alguns quadros. */
 const SEGMENT_MS = 4000;
+/** Replay: os últimos 8 segundos, em câmera lenta (0,6x ≈ 13 s no ar). */
+export const REPLAY_SECONDS = 8;
+export const REPLAY_SPEED = 0.6;
 
 /** Câmera é obrigatória; sem microfone grava só vídeo. */
 async function ensurePermissions(): Promise<boolean> {
@@ -357,6 +360,63 @@ export function useRecorder(
     return () => clearTimeout(id);
   }, [recent, patchRecent]);
 
+  // ---------- replay ----------
+  const [replayState, setReplayState] = useState<'idle' | 'preparing' | 'playing'>('idle');
+  const replayFile = useRef<File | null>(null);
+  useEffect(() => {
+    const sub = LanceCamera.addListener('onReplayState', (e) => {
+      setReplayState(e.state === 'playing' ? 'playing' : 'idle');
+      if (e.state === 'ended' && replayFile.current) {
+        const f = replayFile.current;
+        replayFile.current = null;
+        setTimeout(() => f.exists && f.delete(), 1000);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+  /**
+   * Mostra os últimos `seconds` segundos de novo, em câmera lenta, para quem
+   * assiste (live e gravação). Devolve uma mensagem de erro ou null.
+   */
+  const replay = useCallback(async (seconds = REPLAY_SECONDS, speed = REPLAY_SPEED): Promise<string | null> => {
+    if (!LanceCamera.playReplay) return 'Replay não disponível neste celular.';
+    if (replayState !== 'idle') {
+      LanceCamera.stopReplay?.();
+      return null;
+    }
+    setReplayState('preparing');
+    try {
+      const flushed = await Promise.race([
+        LanceCamera.flushSegment().catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 3000)),
+      ]);
+      if (flushed) ring.current.add(flushed);
+      const cover = ring.current.coverLast(seconds, Date.now() + 1000);
+      if (!cover) {
+        setReplayState('idle');
+        return 'Ainda não há gravação suficiente para o replay.';
+      }
+      const release = ring.current.pin(cover.segments);
+      const out = new File(Paths.cache, `replay-${Date.now()}.mp4`);
+      try {
+        await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri, Math.max(0, cover.offsetMs));
+      } finally {
+        const freed = release();
+        if (freed.length) void LanceCamera.deleteFiles(freed.map((s) => s.uri));
+      }
+      replayFile.current = out;
+      const ok = await LanceCamera.playReplay(out.uri, speed);
+      if (!ok) {
+        setReplayState('idle');
+        return 'Não deu para mostrar o replay agora.';
+      }
+      return null;
+    } catch (e) {
+      setReplayState('idle');
+      return (e as Error).message;
+    }
+  }, [replayState]);
+
   /** Para a câmera e espera o último pedaço ser salvo (para o vídeo completo). */
   const stop = useCallback(async () => {
     await LanceCamera.stopLive().catch(() => {});
@@ -364,5 +424,5 @@ export function useRecorder(
     setRecordingSince(null);
   }, []);
 
-  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince, liveMessage };
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince, liveMessage, replay, replayState };
 }

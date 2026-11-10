@@ -35,69 +35,82 @@ internal data class ScoreOverlay(
     }
   }
 
+  /**
+   * Placar compacto no canto de cima, estilo TV:
+   *   [escudo CASA | 2 - 1 | VISIT. escudo][1ºT 12:30]
+   * Times em faixa escura, placar em destaque claro e o tempo em amarelo.
+   */
   fun draw(canvas: Canvas, width: Float, height: Float) {
     if (!showScore && !showClock) return
-    // Peças da esquerda para a direita: [escudo] CASA 2 x 1 VISITANTE [escudo]  |  1ºT 12:30
-    var fs = maxOf(width, height) / 34f
+    val hName = short(homeName).uppercase()
+    val aName = short(awayName).uppercase()
+    val scoreText = "$home - $away"
+    val clockText = "${period}ºT  ${this.clockText}".trimEnd()
     val hLogo = if (showScore) logo(homeLogo) else null
     val aLogo = if (showScore) logo(awayLogo) else null
-    fun layout(size: Float): Float {
+
+    var fs = minOf(width, height) / 26f
+    fun sizes(size: Float): FloatArray {
       textPaint.textSize = size
-      val gap = size * 0.45f
-      val mark = size * 1.25f // escudo ou faixa de cor
-      var w = gap
-      if (showScore) {
-        w += mark + gap + textPaint.measureText(short(homeName)) + gap + textPaint.measureText("$home x $away") + gap +
-          textPaint.measureText(short(awayName)) + gap + mark + gap
-      }
-      if (showClock) w += (if (showScore) gap else 0f) + textPaint.measureText("${period}ºT $clockText") + gap
-      return w
+      scorePaint.textSize = size * 1.05f
+      val pad = size * 0.5f
+      val mark = size * 1.1f
+      val teams = if (showScore) {
+        pad + mark + pad * 0.6f + textPaint.measureText(hName) + pad +
+          (pad + scorePaint.measureText(scoreText) + pad) +
+          pad + textPaint.measureText(aName) + pad * 0.6f + mark + pad
+      } else 0f
+      val clock = if (showClock) pad + textPaint.measureText(clockText) + pad else 0f
+      return floatArrayOf(teams, clock)
     }
-    var boxW = layout(fs)
-    val maxW = width * 0.94f
-    if (boxW > maxW) {
-      fs *= maxW / boxW
-      boxW = layout(fs)
+    var w = sizes(fs)
+    val maxW = width * 0.74f
+    if (w[0] + w[1] > maxW) {
+      fs *= maxW / (w[0] + w[1])
+      w = sizes(fs)
     }
-    textPaint.textSize = fs
-    val gap = fs * 0.45f
-    val mark = fs * 1.25f
-    val boxH = fs * 1.7f
-    val right = width - minOf(fs, (width - boxW) / 2f).coerceAtLeast(0f)
-    val top = fs * 0.7f
-    val box = RectF(right - boxW, top, right, top + boxH)
-    canvas.drawRoundRect(box, fs * 0.3f, fs * 0.3f, bgPaint)
-    val baseline = box.centerY() - (textPaint.descent() + textPaint.ascent()) / 2
-    var x = box.left + gap
+    val pad = fs * 0.5f
+    val mark = fs * 1.1f
+    val boxH = fs * 1.75f
+    val left = fs * 0.9f
+    val top = fs * 0.9f
+    val r = fs * 0.28f
+    val cy = top + boxH / 2
+    fun baseline(p: Paint) = cy - (p.descent() + p.ascent()) / 2
 
-    fun drawMark(logo: Bitmap?, color: Int?) {
-      val r = RectF(x, box.centerY() - mark / 2, x + mark, box.centerY() + mark / 2)
-      if (logo != null) canvas.drawBitmap(logo, null, fit(logo, r), logoPaint)
-      else {
-        colorPaint.color = color ?: Color.WHITE
-        canvas.drawRect(r.centerX() - fs * 0.22f, r.top + fs * 0.1f, r.centerX() + fs * 0.22f, r.bottom - fs * 0.1f, colorPaint)
-      }
-      x += mark + gap
-    }
-    fun drawText(t: String) {
-      canvas.drawText(t, x, baseline, textPaint)
-      x += textPaint.measureText(t) + gap
-    }
-
+    var x = left
     if (showScore) {
-      drawMark(hLogo, homeColor) // escudo da casa colado no nome da casa
-      drawText(short(homeName))
-      drawText("$home x $away")
-      drawText(short(awayName))
-      drawMark(aLogo, awayColor) // escudo do visitante colado no nome do visitante
+      val box = RectF(x, top, x + w[0], top + boxH)
+      canvas.drawRoundRect(box, r, r, bgPaint)
+      x += pad
+      fun drawMark(logo: Bitmap?, color: Int?) {
+        val rr = RectF(x, cy - mark / 2, x + mark, cy + mark / 2)
+        if (logo != null) canvas.drawBitmap(logo, null, fit(logo, rr), logoPaint)
+        else {
+          colorPaint.color = color ?: Color.WHITE
+          canvas.drawRect(rr.centerX() - fs * 0.16f, rr.top + fs * 0.08f, rr.centerX() + fs * 0.16f, rr.bottom - fs * 0.08f, colorPaint)
+        }
+        x += mark
+      }
+      drawMark(hLogo, homeColor)
+      x += pad * 0.6f
+      canvas.drawText(hName, x, baseline(textPaint), textPaint)
+      x += textPaint.measureText(hName) + pad
+      // placar em destaque
+      val sw = pad + scorePaint.measureText(scoreText) + pad
+      canvas.drawRect(RectF(x, top, x + sw, top + boxH), scoreBg)
+      canvas.drawText(scoreText, x + pad, baseline(scorePaint), scorePaint)
+      x += sw + pad
+      canvas.drawText(aName, x, baseline(textPaint), textPaint)
+      x += textPaint.measureText(aName) + pad * 0.6f
+      drawMark(aLogo, awayColor)
+      x = box.right
     }
     if (showClock) {
-      if (showScore) {
-        colorPaint.color = Color.argb(90, 255, 255, 255)
-        canvas.drawRect(x - gap / 2 - 1f, box.top + fs * 0.3f, x - gap / 2 + 1f, box.bottom - fs * 0.3f, colorPaint)
-        x += gap
-      }
-      drawText("${period}ºT $clockText")
+      val box = RectF(x, top, x + w[1], top + boxH)
+      canvas.drawRoundRect(box, r, r, clockBg)
+      if (showScore) canvas.drawRect(RectF(box.left, box.top, box.left + r, box.bottom), clockBg) // emenda reta com os times
+      canvas.drawText(clockText, box.left + pad, baseline(textPaint), clockPaint.apply { textSize = textPaint.textSize })
     }
   }
 
@@ -106,7 +119,17 @@ internal data class ScoreOverlay(
       color = Color.WHITE
       typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 0, 0, 0) }
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 10, 11, 14) }
+    private val scoreBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val clockBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xF5, 0xC0, 0x00) }
+    private val scorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.rgb(0x11, 0x11, 0x11)
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.rgb(0x11, 0x11, 0x11)
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
     private val colorPaint = Paint()
     private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val logos = HashMap<String, Bitmap?>()
@@ -134,7 +157,7 @@ internal data class ScoreOverlay(
       return RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
     }
 
-    private fun short(name: String) = if (name.length > 12) name.take(11) + "." else name
+    private fun short(name: String) = if (name.length > 10) name.take(9) + "." else name
 
     private fun parseColor(v: Any?): Int? = (v as? String)?.let { runCatching { Color.parseColor(it) }.getOrNull() }
 

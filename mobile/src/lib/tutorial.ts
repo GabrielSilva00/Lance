@@ -130,6 +130,15 @@ export const TUTORIAL: TutorialStep[] = [
     pro: true,
   },
   {
+    id: 'replay',
+    name: 'Replay do lance',
+    title: 'Mostre o lance de novo.',
+    text: 'Toque em REPLAY (ao lado do CORTAR) ou fale "Replay". Quem assiste vê os últimos 8 segundos em câmera lenta, com o selo REPLAY. Toque de novo para voltar ao vivo.',
+    tips: ['O replay também fica no vídeo do jogo inteiro.'],
+    visual: 'live',
+    pro: true,
+  },
+  {
     id: 'resumo',
     name: 'Resumo do jogo',
     title: 'Todos os lances num vídeo só.',

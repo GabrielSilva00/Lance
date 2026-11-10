@@ -21,7 +21,7 @@ class LanceCameraModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("LanceCamera")
-    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut", "onVoiceCut", "onVoiceState", "onNotificationCut")
+    Events("onSegment", "onLiveState", "onThermal", "onError", "onRemoteCut", "onVoiceCut", "onVoiceState", "onNotificationCut", "onVoiceReplay", "onReplayState")
 
     Constant("supportsLive") { true }
 
@@ -140,6 +140,13 @@ class LanceCameraModule : Module() {
         record = opts["record"] as? Boolean ?: false,
       ) { warning -> promise.resolve(warning) }
     }
+
+    // Replay: toca o vídeo (últimos segundos) por cima da câmera, na live e na gravação.
+    AsyncFunction("playReplay") { uri: String, speed: Double, promise: Promise ->
+      val s = CameraRegistry.session
+      if (s == null) promise.resolve(false) else s.playReplay(fileFromUri(uri).absolutePath, speed.toFloat()) { ok -> promise.resolve(ok) }
+    }
+    Function("stopReplay") { CameraRegistry.session?.stopReplay() }
 
     // Câmera traseira <-> frontal. Devolve "front" ou "back".
     AsyncFunction("switchCamera") { promise: Promise ->

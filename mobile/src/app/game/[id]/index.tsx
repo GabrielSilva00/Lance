@@ -2,12 +2,13 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import * as Sharing from 'expo-sharing';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, type Clip, type Game, type MyPlan } from '../../../api/client';
 import { Button, Field, Icon, Screen, styles } from '../../../components/ui';
 import { shareGame } from '../../../lib/share';
 import { useSession } from '../../../state/session';
 import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, namedCopy, saveToGallery } from '../../../state/gameMedia';
+import { VideoThumb } from '../../../components/VideoThumb';
 import { colors, fonts } from '../../../theme';
 
 type Tab = 'full' | 'best';
@@ -233,13 +234,7 @@ export default function GamePage() {
           <Text style={[styles.sectionTitle, { marginTop: 24, marginBottom: 8 }]}>Cortes</Text>
           {clips.map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/clip/${c.id}`)} style={({ pressed }) => [s.clip, pressed && { opacity: 0.7 }]}>
-              {c.thumbUrl ? (
-                <Image source={{ uri: c.thumbUrl }} style={s.thumb} />
-              ) : (
-                <View style={[s.thumb, s.noThumb]}>
-                  <Icon name="play" size={16} color={colors.accent} />
-                </View>
-              )}
+              <VideoThumb uri={c.thumbUrl} style={{ width: 96, borderRadius: 4 }} playIcon />
               <Text style={s.clipTitle} numberOfLines={2}>
                 {c.title}
               </Text>
@@ -266,7 +261,5 @@ const s = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16 },
   emptyText: { color: colors.muted, fontFamily: fonts.body, fontSize: 14, textAlign: 'center' },
   clip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  thumb: { width: 96, aspectRatio: 16 / 9, borderRadius: 4, backgroundColor: '#000' },
-  noThumb: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   clipTitle: { flex: 1, color: colors.fg, fontFamily: fonts.bodyMedium, fontSize: 14 },
 });

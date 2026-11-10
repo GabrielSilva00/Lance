@@ -20,6 +20,7 @@ são uma proposta: dá para mudar em `mobile/src/state/plan.ts` sem mexer nas te
 | Gravar jogos | ilimitado | ilimitado |
 | Placar, tempo, marcações (Gol, Defesa…) | ✓ | ✓ |
 | Live no YouTube / Instagram / RTMP | — | ✓ |
+| Replay do lance (botão ou voz) | — | ✓ |
 | Corte no Story do Instagram | — | ✓ |
 | Gravar e live com o app em segundo plano | ✓ | ✓ |
 | Tela "Já vamos começar" e intervalo | tela do Lance (texto editável) | **sua imagem e sua música** |

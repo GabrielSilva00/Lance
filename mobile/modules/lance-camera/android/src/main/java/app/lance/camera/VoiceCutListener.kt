@@ -18,7 +18,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Comando de voz "Corta!".
+ * Comandos de voz "Corta!" (salva o lance) e "Replay" (mostra o lance de novo).
  *
  * O microfone já está gravando o jogo, e o Android não deixa dois apps
  * ouvirem ao mesmo tempo. Por isso o áudio da própria gravação é repassado
@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 internal class VoiceCutListener(
   private val context: Context,
   private val onCut: (String) -> Unit,
+  private val onReplay: (String) -> Unit,
   private val onState: (String, String?) -> Unit,
 ) {
   private val main = Handler(Looper.getMainLooper())
@@ -154,11 +155,12 @@ internal class VoiceCutListener(
 
   private fun check(results: Bundle?) {
     val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
-    val hit = texts.firstOrNull { isCutCommand(it) } ?: return
+    val replay = texts.firstOrNull { isReplayCommand(it) }
+    val hit = replay ?: texts.firstOrNull { isCutCommand(it) } ?: return
     val now = SystemClock.elapsedRealtime()
     if (now - lastFire < 2500) return // a mesma fala chega em parcial e final
     lastFire = now
-    onCut(hit)
+    if (replay != null) onReplay(hit) else onCut(hit)
   }
 
   private val listener = object : RecognitionListener {
@@ -213,10 +215,15 @@ internal class VoiceCutListener(
   companion object {
     private val WORDS = Regex("\\b(corta|cortar|corte|cortou|corte ai|corta ai)\\b")
 
+    /** "Replay" do jeito que o reconhecedor em português costuma escrever. */
+    private val REPLAY = Regex("\\b(replay|replays|replei|riplei|ripley|replai|reprise|re play)\\b")
+
+    private fun norm(text: String) = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+
     /** "Corta!", "corta aí", "cortar", "corte" — sem acento e em minúsculas. */
-    fun isCutCommand(text: String): Boolean {
-      val t = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
-      return WORDS.containsMatchIn(t)
-    }
+    fun isCutCommand(text: String): Boolean = WORDS.containsMatchIn(norm(text))
+
+    /** "Replay!", "mostra o replay". */
+    fun isReplayCommand(text: String): Boolean = REPLAY.containsMatchIn(norm(text))
   }
 }

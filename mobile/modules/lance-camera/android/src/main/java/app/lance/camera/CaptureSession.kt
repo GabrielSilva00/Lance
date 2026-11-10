@@ -5,6 +5,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.view.Surface
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -19,6 +25,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.utils.gl.TranslateTo
 import com.pedro.library.generic.GenericStream
 import com.pedro.library.util.QueueAwareBitrateAdapter
@@ -183,14 +190,19 @@ internal class CaptureSession(
     main.post { if (!stopped) drawOverlay(o) }
   }
 
+  private var lastOverlay: ScoreOverlay? = null
+
   private fun drawOverlay(o: ScoreOverlay?) {
+    lastOverlay = o
     // Bitmap do tamanho do vídeo final (em pé: invertido), transparente fora do placar.
     val w = if (options.portrait) height else width
     val h = if (options.portrait) width else height
     val bmp = overlayBitmap?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     overlayBitmap = bmp
     bmp.eraseColor(Color.TRANSPARENT)
-    o?.draw(Canvas(bmp), w.toFloat(), h.toFloat())
+    val canvas = Canvas(bmp)
+    o?.draw(canvas, w.toFloat(), h.toFloat())
+    if (replayPlayer != null) drawReplayBadge(canvas, w.toFloat(), h.toFloat())
     overlayFilter.setImage(bmp)
   }
 
@@ -224,6 +236,102 @@ internal class CaptureSession(
       }
       done(if (cam.getCameraFacing() == CameraHelper.Facing.FRONT) "front" else "back")
     }
+  }
+
+  // ---------- replay ----------
+
+  private var replayFilter: SurfaceFilterRender? = null
+  private var replayPlayer: MediaPlayer? = null
+  private var replaySurface: Surface? = null
+
+  /**
+   * Replay: o vídeo dos últimos segundos toca por cima da câmera (em câmera
+   * lenta), com o selo REPLAY e o placar por cima. Vai para a live e para a
+   * gravação, como na TV. A câmera e o microfone (narração) continuam ligados.
+   */
+  fun playReplay(path: String, speed: Float, done: (Boolean) -> Unit) {
+    main.post {
+      if (stopped || paused) {
+        done(false)
+        return@post
+      }
+      endReplay(emitEnd = false)
+      val player = MediaPlayer()
+      try {
+        player.setDataSource(path)
+        player.setVolume(0f, 0f) // o som é o da narração ao vivo, sem eco
+        player.prepare()
+      } catch (e: Exception) {
+        player.release()
+        done(false)
+        return@post
+      }
+      replayPlayer = player
+      val filter = SurfaceFilterRender { st ->
+        main.post {
+          if (replayPlayer !== player) return@post
+          try {
+            val surface = Surface(st)
+            replaySurface = surface
+            player.setSurface(surface)
+            if (Build.VERSION.SDK_INT >= 23 && speed in 0.2f..0.99f) {
+              runCatching { player.playbackParams = PlaybackParams().setSpeed(speed) }
+            }
+            player.setOnCompletionListener { main.post { if (replayPlayer === player) endReplay(emitEnd = true) } }
+            player.start()
+            emit("onReplayState", mapOf("state" to "playing", "durationMs" to (player.duration / speed.coerceIn(0.2f, 1f)).toDouble()))
+          } catch (e: Exception) {
+            endReplay(emitEnd = true)
+          }
+        }
+      }
+      filter.setScale(100f, 100f)
+      filter.setPosition(TranslateTo.TOP_LEFT)
+      replayFilter = filter
+      // por cima da câmera e da tela de pausa, por baixo do placar
+      stream.getGlInterface().addFilter(1, filter)
+      drawOverlay(lastOverlay) // selo REPLAY
+      done(true)
+    }
+  }
+
+  fun stopReplay() {
+    main.post { endReplay(emitEnd = true) }
+  }
+
+  private fun endReplay(emitEnd: Boolean) {
+    val player = replayPlayer ?: return
+    replayPlayer = null
+    runCatching { player.stop() }
+    player.release()
+    replayFilter?.let { runCatching { stream.getGlInterface().removeFilter(it) } }
+    replayFilter = null
+    replaySurface?.release()
+    replaySurface = null
+    if (!stopped) drawOverlay(lastOverlay)
+    if (emitEnd) emit("onReplayState", mapOf("state" to "ended"))
+  }
+
+  private val replayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = Color.rgb(0x11, 0x11, 0x11)
+    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+    textAlign = Paint.Align.CENTER
+  }
+  private val replayBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xF5, 0xC0, 0x00) }
+
+  /** Selo "REPLAY" no canto de baixo (o placar fica no topo). */
+  private fun drawReplayBadge(c: Canvas, w: Float, h: Float) {
+    val fs = maxOf(w, h) / 30f
+    replayPaint.textSize = fs
+    val tw = replayPaint.measureText("REPLAY")
+    val padX = fs * 0.7f
+    val boxH = fs * 1.6f
+    val left = fs * 0.8f
+    val bottom = h - fs * 0.9f
+    val box = RectF(left, bottom - boxH, left + tw + padX * 2, bottom)
+    c.drawRoundRect(box, fs * 0.25f, fs * 0.25f, replayBg)
+    val base = box.centerY() - (replayPaint.descent() + replayPaint.ascent()) / 2
+    c.drawText("REPLAY", box.centerX(), base, replayPaint)
   }
 
   // ---------- live ----------
@@ -334,6 +442,7 @@ internal class CaptureSession(
       val v = VoiceCutListener(
         context,
         onCut = { text -> emit("onVoiceCut", mapOf("text" to text)) },
+        onReplay = { text -> emit("onVoiceReplay", mapOf("text" to text)) },
         onState = { state, msg -> emit("onVoiceState", mapOf("state" to state, "message" to msg)) },
       )
       voice = v
@@ -375,6 +484,7 @@ internal class CaptureSession(
         }
         val old = pauseBitmap
         if (on) {
+          endReplay(emitEnd = true) // intervalo encerra o replay
           pauseAudio = music
           pauseKeepsMic = audio == "mic"
           pauseFilter.setImage(screen!!)
@@ -403,6 +513,7 @@ internal class CaptureSession(
         done?.invoke()
         return@post
       }
+      endReplay(emitEnd = false)
       stopped = true
       userStoppedLive = true
       voice?.stop()
