@@ -249,7 +249,7 @@ internal class CaptureSession(
    * lenta), com o selo REPLAY e o placar por cima. Vai para a live e para a
    * gravação, como na TV. A câmera e o microfone (narração) continuam ligados.
    */
-  fun playReplay(path: String, speed: Float, done: (Boolean) -> Unit) {
+  fun playReplay(path: String, speed: Float, maxMs: Long, done: (Boolean) -> Unit) {
     main.post {
       if (stopped || paused) {
         done(false)
@@ -277,8 +277,11 @@ internal class CaptureSession(
             if (Build.VERSION.SDK_INT >= 23 && speed in 0.2f..0.99f) {
               runCatching { player.playbackParams = PlaybackParams().setSpeed(speed) }
             }
-            player.setOnCompletionListener { main.post { if (replayPlayer === player) endReplay(emitEnd = true) } }
+            player.setOnCompletionListener { main.post { if (replayPlayer === player) fadeOutAndEnd(player) } }
             player.start()
+            replayFilter?.let { fade(it, 0f, 1f) } // transição curta, como na TV
+            // no ar por no máximo maxMs (8 a 15 s), depois volta ao vivo
+            if (maxMs > 0) main.postDelayed({ if (replayPlayer === player) fadeOutAndEnd(player) }, maxMs)
             emit("onReplayState", mapOf("state" to "playing", "durationMs" to (player.duration / speed.coerceIn(0.2f, 1f)).toDouble()))
           } catch (e: Exception) {
             endReplay(emitEnd = true)
@@ -287,6 +290,7 @@ internal class CaptureSession(
       }
       filter.setScale(100f, 100f)
       filter.setPosition(TranslateTo.TOP_LEFT)
+      filter.alpha = 0f // entra com fade (até o primeiro quadro, não cobre a câmera com preto)
       replayFilter = filter
       // por cima da câmera e da tela de pausa, por baixo do placar
       stream.getGlInterface().addFilter(1, filter)
@@ -296,7 +300,23 @@ internal class CaptureSession(
   }
 
   fun stopReplay() {
-    main.post { endReplay(emitEnd = true) }
+    main.post { replayPlayer?.let { fadeOutAndEnd(it) } }
+  }
+
+  /** Anima a transparência do replay (~300 ms). */
+  private fun fade(filter: SurfaceFilterRender, from: Float, to: Float, then: (() -> Unit)? = null) {
+    val steps = 10
+    for (i in 1..steps) {
+      main.postDelayed({
+        if (replayFilter === filter) filter.alpha = from + (to - from) * i / steps
+        if (i == steps) then?.invoke()
+      }, i * 30L)
+    }
+  }
+
+  private fun fadeOutAndEnd(player: MediaPlayer) {
+    val filter = replayFilter ?: return endReplay(emitEnd = true)
+    fade(filter, filter.alpha, 0f) { if (replayPlayer === player) endReplay(emitEnd = true) }
   }
 
   private fun endReplay(emitEnd: Boolean) {

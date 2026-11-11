@@ -91,6 +91,14 @@ class LanceCameraModule : Module() {
       mapOf("uri" to outputUri, "bytes" to out.length())
     }
 
+    // Igual ao concatSegments, mas também corta o fim (durationMs > 0).
+    AsyncFunction("concatRange") { uris: List<String>, outputUri: String, trimStartMs: Double, durationMs: Double ->
+      val out = fileFromUri(outputUri)
+      out.parentFile?.mkdirs()
+      Mp4Concat.concat(uris.map { fileFromUri(it) }, out, (trimStartMs * 1000).toLong(), (durationMs * 1000).toLong())
+      mapOf("uri" to outputUri, "bytes" to out.length())
+    }
+
     // Miniatura de um vídeo (atMs < 0 = perto do fim, onde costuma estar o lance).
     AsyncFunction("thumbnail") { videoUri: String, outputUri: String, atMs: Double ->
       val ok = Thumbnails.make(fileFromUri(videoUri), fileFromUri(outputUri), atMs.toLong())
@@ -142,9 +150,9 @@ class LanceCameraModule : Module() {
     }
 
     // Replay: toca o vídeo (últimos segundos) por cima da câmera, na live e na gravação.
-    AsyncFunction("playReplay") { uri: String, speed: Double, promise: Promise ->
+    AsyncFunction("playReplay") { uri: String, speed: Double, maxMs: Double, promise: Promise ->
       val s = CameraRegistry.session
-      if (s == null) promise.resolve(false) else s.playReplay(fileFromUri(uri).absolutePath, speed.toFloat()) { ok -> promise.resolve(ok) }
+      if (s == null) promise.resolve(false) else s.playReplay(fileFromUri(uri).absolutePath, speed.toFloat(), maxMs.toLong()) { ok -> promise.resolve(ok) }
     }
     Function("stopReplay") { CameraRegistry.session?.stopReplay() }
 

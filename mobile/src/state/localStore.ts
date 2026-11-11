@@ -4,6 +4,7 @@
  */
 import { File, Paths } from 'expo-file-system';
 import type { Clip, Game, MyPlan, Scoreboard } from '../api/client';
+import type { GameMarker } from '../lib/markers';
 
 interface LocalData {
   games: Game[];
@@ -68,6 +69,13 @@ export const localStore = {
     Object.assign(g, patch);
     await save();
     return g;
+  },
+  async addMarker(gameId: string, m: GameMarker): Promise<void> {
+    const d = await load();
+    const g = d.games.find((x) => x.id === gameId);
+    if (!g) return;
+    g.markers = [...(g.markers ?? []).filter((x) => x.id !== m.id), m].sort((a, b) => a.atMs - b.atMs);
+    await save();
   },
   async setScoreboard(id: string, sb: Omit<Scoreboard, 'clockUpdatedAtMs'>): Promise<Scoreboard> {
     const g = await localStore.updateGame(id, { scoreboard: { ...sb, clockUpdatedAtMs: Date.now() } });

@@ -132,9 +132,9 @@ export const TUTORIAL: TutorialStep[] = [
   {
     id: 'replay',
     name: 'Replay do lance',
-    title: 'Mostre o lance de novo.',
-    text: 'Toque em REPLAY (ao lado do CORTAR) ou fale "Replay". Quem assiste vê os últimos 8 segundos em câmera lenta, com o selo REPLAY. Toque de novo para voltar ao vivo.',
-    tips: ['O replay também fica no vídeo do jogo inteiro.'],
+    title: 'Viu o lance depois? Ainda dá.',
+    text: 'Toque em REPLAY: o app pega os últimos 10, 20 ou 30 segundos (escolha em Ajustes) sem parar a gravação. Na prévia dá para ver em câmera lenta, pausar, ir quadro a quadro e somar 5 s antes ou depois. Depois: salvar, descartar ou pôr NO AR para quem assiste.',
+    tips: ['Falando "Replay", ele salva e já põe no ar, sem tocar na tela.', 'Na página do jogo, a linha do tempo leva direto a cada lance.'],
     visual: 'live',
     pro: true,
   },

@@ -26,6 +26,7 @@ import { logoFor, pickLogo, removeLogo } from '../../../state/teamLogos';
 import { useRecorder, type RecentClip } from '../../../state/useRecorder';
 import { tagsFor } from '../../../lib/sportTags';
 import { useMusic } from '../../../components/useMusic';
+import { ReplayReview } from '../../../components/ReplayReview';
 import { colors, fonts } from '../../../theme';
 
 
@@ -421,15 +422,40 @@ function Recorder({ game }: { game: Game }) {
 
   // Replay: os últimos segundos de novo, em câmera lenta, para quem assiste (Pro).
   const replaying = r.replayState === 'playing';
+  // Replay = marcador na gravação principal (ela não para): pega os últimos X s.
+  const [reviewAt, setReviewAt] = useState<number | null>(null);
+  const [replayCfg, setReplayCfg] = useState<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>>({ replaySeconds: 10, replaySpeed: 0.5 });
+  useEffect(() => {
+    void loadPrefs().then((pr) => setReplayCfg({ replaySeconds: pr.replaySeconds, replaySpeed: pr.replaySpeed }));
+  }, []);
+  const changeReplay = (c: Partial<typeof replayCfg>) => {
+    setReplayCfg((cur) => ({ ...cur, ...c }));
+    void savePrefs(c);
+  };
+  const whenLabel = (atMs: number) => {
+    const el = elapsedAt(r.score, atMs);
+    return display.clock && (r.score.clockRunning || el > 0) ? `${r.score.period}ºT ${Math.floor(el / 60_000) + 1}'` : null;
+  };
   const doReplay = async (via?: string) => {
     if (!pro) return proOnly('replay', 'O CORTAR continua salvando os lances.');
-    if (pausedRef.current != null) return toast.show('Volte do intervalo para mostrar o replay', 'info');
-    if (r.replayState === 'idle') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      toast.show(`Replay no ar${via ? ` · ${via}` : ''}`, 'info');
+    if (replaying) return r.stopReplay();
+    if (pausedRef.current != null) return toast.show('Volte do intervalo para o replay', 'info');
+    const atMs = Date.now();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (via !== 'voz') {
+      setReviewAt(atMs); // revisão: prévia, ajuste, salvar, descartar ou no ar
+      return;
     }
-    const err = await r.replay();
-    if (err) toast.show(err, 'error');
+    // por voz (celular longe): salva e já põe no ar, sem precisar tocar na tela
+    toast.show('Replay · voz', 'info');
+    try {
+      const uri = await r.captureRange(atMs - replayCfg.replaySeconds * 1000, atMs);
+      await r.saveReplay(uri, atMs, replayCfg.replaySeconds);
+      const err = await r.airReplay(uri, replayCfg.replaySpeed);
+      if (err) toast.show(err, 'error');
+    } catch (e) {
+      toast.show((e as Error).message, 'error');
+    }
   };
   const replayRef = useRef(doReplay);
   replayRef.current = doReplay;
@@ -476,6 +502,7 @@ function Recorder({ game }: { game: Game }) {
     setSaving('Salvando o jogo inteiro…');
     try {
       await r.stop();
+      await r.finalizeMarkers().catch(() => {}); // posição de cada lance no vídeo inteiro
       await buildFullVideo(game.id);
       await api.finishGame(game.id).catch(() => {});
       setSaving(null);
@@ -745,6 +772,8 @@ function Recorder({ game }: { game: Game }) {
         seconds={seconds}
         bufferedMs={r.bufferedMs}
         platform={platform}
+        replay={replayCfg}
+        onReplay={changeReplay}
         onEditLive={() => {
           setSettingsOpen(false);
           setLiveSheet(true);
@@ -814,6 +843,22 @@ function Recorder({ game }: { game: Game }) {
           onEdit={() => setPauseEdit(true)}
         />
       )}
+
+      <ReplayReview
+        atMs={reviewAt}
+        seconds={replayCfg.replaySeconds}
+        airSpeed={replayCfg.replaySpeed}
+        when={reviewAt != null ? whenLabel(reviewAt) : null}
+        onAir={replaying}
+        capture={r.captureRange}
+        onShow={(uri, speed) => r.airReplay(uri, speed)}
+        onStopAir={r.stopReplay}
+        onSave={async (uri, atMs, secs) => {
+          await r.saveReplay(uri, atMs, secs);
+          toast.show('Replay salvo nos lances do jogo', 'ok');
+        }}
+        onClose={() => setReviewAt(null)}
+      />
 
       <PauseSheet open={pauseEdit} pause={pause} onChange={changePause} onClose={() => setPauseEdit(false)} />
 
@@ -1044,8 +1089,19 @@ function SettingsSheet(p: {
   bufferedMs: number;
   platform: LivePlatform;
   onEditLive: () => void;
+  replay: Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>;
+  onReplay: (c: Partial<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>>) => void;
 }) {
   const pro = useSession().plan.plan === 'pro';
+  const pick = <T,>(values: readonly T[], value: T, label: (v: T) => string, on: (v: T) => void) => (
+    <View style={[s.row, { marginVertical: 6 }]}>
+      {values.map((v) => (
+        <Pressable key={String(v)} onPress={() => (pro ? on(v) : proOnly('replay'))} style={[s.optChip, v === value && s.optChipOn]}>
+          <Text style={[s.optChipText, v === value && { color: colors.accentInk }]}>{label(v)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
   const insets = useSafeAreaInsets();
   const logoRow = (side: 'home' | 'away') => {
     const name = side === 'home' ? p.game.homeTeam.name : p.game.awayTeam.name;
@@ -1087,6 +1143,12 @@ function SettingsSheet(p: {
             onLocked={() => proOnly('volumeCut')}
             onChange={(v) => p.onButtons({ volumeCut: v })}
           />
+
+          <Text style={[s.sheetTitle, { marginTop: 18 }]}>REPLAY{pro ? '' : ' · PRO'}</Text>
+          <Text style={s.optLabel}>Quanto pega para trás</Text>
+          {pick([10, 20, 30] as const, p.replay.replaySeconds, (v) => `${v} s`, (v) => p.onReplay({ replaySeconds: v }))}
+          <Text style={s.optLabel}>Câmera lenta no ar</Text>
+          {pick([0.5, 0.25] as const, p.replay.replaySpeed, (v) => `${String(v).replace('.', ',')}x`, (v) => p.onReplay({ replaySpeed: v }))}
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>NO VÍDEO</Text>
           <ToggleRow title="Placar" hint="Times e gols" value={p.display.scoreboard} onChange={(v) => p.onDisplay({ ...p.display, scoreboard: v })} />
@@ -1632,6 +1694,10 @@ const s = StyleSheet.create({
     gap: 12,
   },
   tagRow: { flexDirection: 'row', gap: 6 },
+  optLabel: { color: colors.muted, fontFamily: fonts.body, fontSize: 13, marginTop: 6 },
+  optChip: { height: 34, minWidth: 56, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  optChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  optChipText: { color: colors.fg, fontFamily: fonts.heading, fontSize: 15 },
   tag: {
     backgroundColor: 'rgba(8,9,11,0.55)',
     minWidth: 64,

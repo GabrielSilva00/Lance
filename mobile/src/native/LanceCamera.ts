@@ -85,6 +85,8 @@ export interface LanceCameraModule {
   /** Junta segmentos locais (MP4) em um único MP4, sem recodificar. */
   /** trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início). */
   concatSegments(uris: string[], outputUri: string, trimStartMs: number): Promise<{ uri: string; bytes: number }>;
+  /** Como concatSegments, mas também corta o fim: durationMs a partir do início do corte. */
+  concatRange?(uris: string[], outputUri: string, trimStartMs: number, durationMs: number): Promise<{ uri: string; bytes: number }>;
   deleteFiles(uris: string[]): Promise<void>;
   /** Miniatura JPEG de um vídeo do celular; atMs < 0 = perto do fim. Devolve o uri ou null. */
   thumbnail(videoUri: string, outputUri: string, atMs: number): Promise<string | null>;
@@ -105,7 +107,7 @@ export interface LanceCameraModule {
    * Replay: toca o vídeo por cima da câmera (live e gravação), com o selo
    * REPLAY e o placar. speed < 1 = câmera lenta. false se não deu para tocar.
    */
-  playReplay?(videoUri: string, speed: number): Promise<boolean>;
+  playReplay?(videoUri: string, speed: number, maxMs: number): Promise<boolean>;
   /** Encerra o replay e volta para a câmera. */
   stopReplay?(): void;
   /** Troca a câmera (traseira <-> frontal) sem parar a gravação nem a live. */

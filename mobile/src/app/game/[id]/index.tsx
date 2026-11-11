@@ -9,6 +9,9 @@ import { shareGame } from '../../../lib/share';
 import { useSession } from '../../../state/session';
 import { buildHighlights, deleteGameVideos, fullVideoFile, hasFullVideo, highlightsFile, namedCopy, saveToGallery } from '../../../state/gameMedia';
 import { VideoThumb } from '../../../components/VideoThumb';
+import { GameTimeline } from '../../../components/GameTimeline';
+import { chaptersText } from '../../../lib/markers';
+import * as Clipboard from 'expo-clipboard';
 import { colors, fonts } from '../../../theme';
 
 type Tab = 'full' | 'best';
@@ -68,6 +71,24 @@ export default function GamePage() {
   const player = useVideoPlayer(source, (p) => {
     p.loop = false;
   });
+
+  // linha do tempo: lances marcados (cortes e replays) no vídeo inteiro
+  const markers = game?.markers ?? [];
+  const chapters = chaptersText(markers);
+  const [durationMs, setDurationMs] = useState(0);
+  const [positionMs, setPositionMs] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (tab !== 'full' || markers.length === 0) return;
+    const t = setInterval(() => {
+      try {
+        if (player.duration > 0) setDurationMs(player.duration * 1000);
+        setPositionMs(player.currentTime * 1000);
+      } catch {
+        // player trocando de vídeo
+      }
+    }, 500);
+    return () => clearInterval(t);
+  }, [tab, markers.length, player]);
 
   const makeBest = async () => {
     setBuilding(true);
@@ -198,6 +219,32 @@ export default function GamePage() {
           </View>
         )}
       </View>
+
+      {tab === 'full' && source && markers.length > 0 && (
+        <>
+          <GameTimeline
+            markers={markers}
+            durationMs={durationMs}
+            positionMs={positionMs}
+            onSeek={(ms) => {
+              player.currentTime = ms / 1000;
+              player.play();
+            }}
+          />
+          {chapters && (
+            <Button
+              title="Copiar capítulos para o YouTube"
+              icon="list-outline"
+              variant="text"
+              onPress={() =>
+                void Clipboard.setStringAsync(chapters).then(() =>
+                  Alert.alert('Capítulos copiados', 'Cole na descrição do vídeo da live no YouTube: quem assiste depois pula direto para cada lance.'),
+                )
+              }
+            />
+          )}
+        </>
+      )}
 
       {source && (
         <View style={[styles.row, { gap: 8, marginTop: 10 }]}>

@@ -71,6 +71,22 @@ export class SegmentRing {
     return { segments: chosen, offsetMs: start - first.startMs, durationMs: end - start };
   }
 
+  /** Segmentos que cobrem [fromMs, toMs] (início e fim escolhidos). */
+  cover(fromMs: number, toMs: number): Coverage | null {
+    const chosen = this.segs.filter((s) => s.startMs < toMs && s.startMs + s.durationMs > fromMs);
+    if (chosen.length === 0) return null;
+    const first = chosen[0]!;
+    const last = chosen[chosen.length - 1]!;
+    const start = Math.max(fromMs, first.startMs);
+    const end = Math.min(toMs, last.startMs + last.durationMs);
+    return { segments: chosen, offsetMs: start - first.startMs, durationMs: Math.max(0, end - start) };
+  }
+
+  /** Todos os segmentos (início e duração), em ordem. */
+  timeline(): Array<{ startMs: number; durationMs: number; uri: string }> {
+    return this.segs.map((s) => ({ startMs: s.startMs, durationMs: s.durationMs, uri: s.uri }));
+  }
+
   /** Protege segmentos enquanto um corte é exportado; retorna função para soltar. */
   pin(segments: LocalSegment[]): () => LocalSegment[] {
     for (const s of segments) this.pins.set(s.uri, (this.pins.get(s.uri) ?? 0) + 1);

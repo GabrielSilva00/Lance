@@ -8,7 +8,9 @@ import * as Network from 'expo-network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { api, ApiError, isOffline, type Clip, type DisplaySettings, type Game } from '../api/client';
-import { autoClipTitle } from '../lib/titles';
+import { autoClipTitle, tagLabel } from '../lib/titles';
+import { videoOffsetMs, type GameMarker } from '../lib/markers';
+import { recordedSegments } from './fullRecording';
 import { clipThumb } from './gameMedia';
 import { localStore } from './localStore';
 import { syncClock } from '../lib/clock';
@@ -21,9 +23,8 @@ import { LanceCamera, type LiveState } from '../native/LanceCamera';
 
 /** Pedaços de 4 s: cada troca de arquivo no CameraX custa alguns quadros. */
 const SEGMENT_MS = 4000;
-/** Replay: os últimos 8 segundos, em câmera lenta (0,6x ≈ 13 s no ar). */
-export const REPLAY_SECONDS = 8;
-export const REPLAY_SPEED = 0.6;
+/** Replay no ar: de 8 a 15 s na tela, depois volta ao vivo (como na TV). */
+export const REPLAY_MAX_AIR_MS = 15_000;
 
 /** Câmera é obrigatória; sem microfone grava só vídeo. */
 async function ensurePermissions(): Promise<boolean> {
@@ -327,6 +328,10 @@ export function useRecorder(
           seconds,
           tappedAtMs: tapAtDeviceMs,
         });
+        // marcador na linha do tempo do jogo (para pular direto ao lance no vídeo inteiro)
+        await localStore
+          .addMarker(game.id, { id: clientTapId, atMs: tapAtDeviceMs, kind: 'cut', tag: tag ?? null, label: tagLabel(tag), period: score.period, minute, clipId: clip.id })
+          .catch(() => {});
         patchRecent(clientTapId, { clip, state: 'pronto' });
         return;
       }
@@ -374,48 +379,115 @@ export function useRecorder(
     });
     return () => sub.remove();
   }, []);
+  /** Fecha o pedaço em gravação (o lance mais recente vai para o disco). */
+  const flushNow = useCallback(async () => {
+    const flushed = await Promise.race([LanceCamera.flushSegment().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+    if (flushed) ring.current.add(flushed);
+  }, []);
+
   /**
-   * Mostra os últimos `seconds` segundos de novo, em câmera lenta, para quem
-   * assiste (live e gravação). Devolve uma mensagem de erro ou null.
+   * Captura retroativa: o trecho [fromMs, toMs] da gravação principal vira um
+   * vídeo de prévia (corta no quadro-chave do início, sem recodificar).
    */
-  const replay = useCallback(async (seconds = REPLAY_SECONDS, speed = REPLAY_SPEED): Promise<string | null> => {
-    if (!LanceCamera.playReplay) return 'Replay não disponível neste celular.';
-    if (replayState !== 'idle') {
-      LanceCamera.stopReplay?.();
-      return null;
-    }
-    setReplayState('preparing');
-    try {
-      const flushed = await Promise.race([
-        LanceCamera.flushSegment().catch(() => null),
-        new Promise<null>((r) => setTimeout(() => r(null), 3000)),
-      ]);
-      if (flushed) ring.current.add(flushed);
-      const cover = ring.current.coverLast(seconds, Date.now() + 1000);
-      if (!cover) {
-        setReplayState('idle');
-        return 'Ainda não há gravação suficiente para o replay.';
-      }
+  const captureRange = useCallback(
+    async (fromMs: number, toMs: number): Promise<string> => {
+      await flushNow();
+      const cover = ring.current.cover(fromMs, toMs);
+      if (!cover || cover.durationMs < 1000) throw new Error('Ainda não há gravação suficiente para o replay.');
       const release = ring.current.pin(cover.segments);
       const out = new File(Paths.cache, `replay-${Date.now()}.mp4`);
       try {
-        await LanceCamera.concatSegments(cover.segments.map((s) => s.uri), out.uri, Math.max(0, cover.offsetMs));
+        const uris = cover.segments.map((x) => x.uri);
+        if (LanceCamera.concatRange) await LanceCamera.concatRange(uris, out.uri, Math.max(0, cover.offsetMs), cover.durationMs + 500);
+        else await LanceCamera.concatSegments(uris, out.uri, Math.max(0, cover.offsetMs));
       } finally {
         const freed = release();
-        if (freed.length) void LanceCamera.deleteFiles(freed.map((s) => s.uri));
+        if (freed.length) void LanceCamera.deleteFiles(freed.map((x) => x.uri));
       }
-      replayFile.current = out;
-      const ok = await LanceCamera.playReplay(out.uri, speed);
-      if (!ok) {
-        setReplayState('idle');
-        return 'Não deu para mostrar o replay agora.';
-      }
-      return null;
-    } catch (e) {
+      return out.uri;
+    },
+    [flushNow],
+  );
+
+  /** Põe o replay no ar (tela cheia, com selo e transição) por no máximo maxMs. */
+  const airReplay = useCallback(async (uri: string, speed: number, maxMs = REPLAY_MAX_AIR_MS): Promise<string | null> => {
+    if (!LanceCamera.playReplay) return 'Replay no ar não disponível neste celular.';
+    setReplayState('preparing');
+    const ok = await LanceCamera.playReplay(uri, speed, maxMs).catch(() => false);
+    if (!ok) {
       setReplayState('idle');
-      return (e as Error).message;
+      return 'Não deu para mostrar o replay agora (no intervalo não dá).';
     }
-  }, [replayState]);
+    return null;
+  }, []);
+
+  const stopReplay = useCallback(() => LanceCamera.stopReplay?.(), []);
+
+  /** Minuto do jogo em atMs (null se o tempo não estava valendo). */
+  const minuteAt = useCallback(
+    (atMs: number) => {
+      const elapsed = elapsedAt(score, atMs);
+      return opts.display.clock && (score.clockRunning || elapsed > 0) ? Math.floor(elapsed / 60_000) + 1 : null;
+    },
+    [score, opts.display.clock],
+  );
+
+  /** Marca um ponto na linha do tempo do jogo (corte ou replay). */
+  const addMarker = useCallback(
+    async (m: Omit<GameMarker, 'id' | 'period' | 'minute' | 'label'> & { label?: string }) => {
+      if (!game) return;
+      await localStore
+        .addMarker(game.id, { id: newTapId(), period: score.period, minute: minuteAt(m.atMs), label: m.label ?? tagLabel(m.tag), ...m })
+        .catch(() => {});
+    },
+    [game, score.period, minuteAt],
+  );
+
+  /** Salva o replay na biblioteca do jogo, ligado ao minuto em que aconteceu. */
+  const saveReplay = useCallback(
+    async (previewUri: string, atMs: number, seconds: number): Promise<Clip | null> => {
+      if (!game) return null;
+      const out = new File(dir('clips'), `replay-${newTapId()}.mp4`);
+      new File(previewUri).copy(out);
+      const thumbUri = await clipThumb(out.uri);
+      const clip = await localStore.addClip({
+        thumbUri,
+        gameId: game.id,
+        uri: out.uri,
+        title: autoClipTitle({
+          home: game.homeTeam.name,
+          away: game.awayTeam.name,
+          score: opts.display.scoreboard ? { home: score.home, away: score.away } : null,
+          period: score.period,
+          minute: minuteAt(atMs),
+          tag: 'replay',
+        }),
+        tag: 'replay',
+        seconds,
+        tappedAtMs: atMs,
+      });
+      await addMarker({ atMs, kind: 'replay', tag: 'replay', clipId: clip.id });
+      setRecent((l) => [{ tapId: clip.id, clip, state: 'pronto' as const }, ...l].slice(0, 10));
+      return clip;
+    },
+    [game, score, opts.display.scoreboard, minuteAt, addMarker],
+  );
+
+  /**
+   * Ao encerrar: posição de cada marcador no vídeo inteiro (para pular direto
+   * ao lance). Pedaços de outra sessão (app reaberto) contam ~SEGMENT_MS cada.
+   */
+  const finalizeMarkers = useCallback(async () => {
+    if (!game) return;
+    const g = await localStore.game(game.id);
+    if (!g?.markers?.length) return;
+    const timeline = ring.current.timeline();
+    const inRing = new Set(timeline.map((x) => x.uri.split('/').pop()));
+    const before = recordedSegments(game.id).filter((f) => !inRing.has(f.name)).length;
+    const baseMs = before * SEGMENT_MS;
+    const markers = g.markers.map((m) => (m.videoMs != null ? m : { ...m, videoMs: videoOffsetMs(m.atMs, timeline, baseMs) }));
+    await localStore.updateGame(game.id, { markers });
+  }, [game]);
 
   /** Para a câmera e espera o último pedaço ser salvo (para o vídeo completo). */
   const stop = useCallback(async () => {
@@ -424,5 +496,5 @@ export function useRecorder(
     setRecordingSince(null);
   }, []);
 
-  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince, liveMessage, replay, replayState };
+  return { liveState, rec, score, setScore, recent, tap, startLive, stopLive, stop, bufferedMs, cameraError, recordingSince, liveMessage, replayState, captureRange, airReplay, stopReplay, saveReplay, finalizeMarkers };
 }

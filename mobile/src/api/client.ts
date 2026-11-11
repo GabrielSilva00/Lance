@@ -1,3 +1,4 @@
+import type { GameMarker } from '../lib/markers';
 import Constants from 'expo-constants';
 import { localStore, OFFLINE_PLAN } from '../state/localStore';
 
@@ -142,6 +143,8 @@ export interface Game {
   playbackUrl: string;
   shareUrl: string;
   ingest?: { rtmpUrl: string; srtUrl: string; streamKey: string };
+  /** Cortes e replays marcados na linha do tempo (jogos do celular). */
+  markers?: GameMarker[];
 }
 
 export interface Clip {

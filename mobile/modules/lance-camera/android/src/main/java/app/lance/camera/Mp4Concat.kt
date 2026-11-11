@@ -21,7 +21,11 @@ internal object Mp4Concat {
    *   começa no quadro-chave anterior mais próximo (CameraX gera um por segundo),
    *   então a precisão é de ~1 s, sem recodificar.
    */
-  fun concat(inputs: List<File>, output: File, trimStartUs: Long = 0L) {
+  /**
+   * maxDurationUs > 0: para de escrever depois dessa duração (fim do corte;
+   * o fim não precisa de quadro-chave, só o começo).
+   */
+  fun concat(inputs: List<File>, output: File, trimStartUs: Long = 0L, maxDurationUs: Long = 0L) {
     val files = inputs.filter { it.exists() && it.length() > 0 }
     require(files.isNotEmpty()) { "nenhum pedaço para juntar" }
     if (output.exists()) output.delete()
@@ -75,6 +79,10 @@ internal object Mp4Concat {
           if (dst != null && t >= 0 && (cutUs < 0 || t >= cutUs)) {
             if (firstUs < 0) firstUs = if (cutUs >= 0) cutUs else t
             val rel = t - firstUs
+            if (maxDurationUs > 0 && offsetUs + rel > maxDurationUs) {
+              ex.advance()
+              continue
+            }
             info.offset = 0
             info.size = size
             info.presentationTimeUs = offsetUs + rel

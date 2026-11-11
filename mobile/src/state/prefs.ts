@@ -21,6 +21,10 @@ export interface RecorderPrefs {
   showIntro: boolean;
   /** Pro: abre o Story do Instagram com cada corte pronto. */
   autoStory: boolean;
+  /** Replay: quantos segundos para trás ele pega. */
+  replaySeconds: 10 | 20 | 30;
+  /** Replay no ar: câmera lenta. */
+  replaySpeed: 0.5 | 0.25;
   /** Últimos times usados no "Gravar agora". */
   lastHome?: string;
   lastAway?: string;
@@ -43,6 +47,8 @@ export const DEFAULT_PREFS: RecorderPrefs = {
   extrasHintSeen: false,
   showIntro: true,
   autoStory: false,
+  replaySeconds: 10,
+  replaySpeed: 0.5,
 };
 
 export async function loadPrefs(): Promise<RecorderPrefs> {
