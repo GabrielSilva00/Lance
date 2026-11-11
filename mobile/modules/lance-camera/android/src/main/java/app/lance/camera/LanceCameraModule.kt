@@ -92,10 +92,10 @@ class LanceCameraModule : Module() {
     }
 
     // Igual ao concatSegments, mas também corta o fim (durationMs > 0).
-    AsyncFunction("concatRange") { uris: List<String>, outputUri: String, trimStartMs: Double, durationMs: Double ->
+    AsyncFunction("concatRange") { uris: List<String>, outputUri: String, trimStartMs: Double, durationMs: Double, videoOnly: Boolean ->
       val out = fileFromUri(outputUri)
       out.parentFile?.mkdirs()
-      Mp4Concat.concat(uris.map { fileFromUri(it) }, out, (trimStartMs * 1000).toLong(), (durationMs * 1000).toLong())
+      Mp4Concat.concat(uris.map { fileFromUri(it) }, out, (trimStartMs * 1000).toLong(), (durationMs * 1000).toLong(), videoOnly)
       mapOf("uri" to outputUri, "bytes" to out.length())
     }
 
@@ -160,6 +160,11 @@ class LanceCameraModule : Module() {
     AsyncFunction("switchCamera") { promise: Promise ->
       val s = CameraRegistry.session
       if (s == null) promise.resolve("back") else s.switchCamera { facing -> promise.resolve(facing) }
+    }
+
+    // Deixa imagem e música da pausa prontas (o toque em Pausar fica instantâneo).
+    Function("preparePause") { opts: Map<String, Any?> ->
+      CameraRegistry.session?.preparePause(opts["imageUri"] as? String, if (opts["audio"] == "file") opts["audioUri"] as? String else null)
     }
 
     Function("setMicMuted") { muted: Boolean ->

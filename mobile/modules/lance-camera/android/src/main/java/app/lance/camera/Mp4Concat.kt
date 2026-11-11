@@ -25,7 +25,8 @@ internal object Mp4Concat {
    * maxDurationUs > 0: para de escrever depois dessa duração (fim do corte;
    * o fim não precisa de quadro-chave, só o começo).
    */
-  fun concat(inputs: List<File>, output: File, trimStartUs: Long = 0L, maxDurationUs: Long = 0L) {
+  /** videoOnly = sem a faixa de áudio (replay sem som). */
+  fun concat(inputs: List<File>, output: File, trimStartUs: Long = 0L, maxDurationUs: Long = 0L, videoOnly: Boolean = false) {
     val files = inputs.filter { it.exists() && it.length() > 0 }
     require(files.isNotEmpty()) { "nenhum pedaço para juntar" }
     if (output.exists()) output.delete()
@@ -41,6 +42,7 @@ internal object Mp4Concat {
         for (i in 0 until trackCount) {
           val f = getTrackFormat(i)
           val kind = kindOf(f) ?: continue
+          if (videoOnly && kind != "video") continue
           if (kind in outTrack) continue
           outTrack[kind] = muxer.addTrack(f)
           if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) bufferSize = maxOf(bufferSize, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))

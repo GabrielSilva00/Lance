@@ -86,7 +86,9 @@ export interface LanceCameraModule {
   /** trimStartMs: onde o corte começa dentro do primeiro pedaço (0 = desde o início). */
   concatSegments(uris: string[], outputUri: string, trimStartMs: number): Promise<{ uri: string; bytes: number }>;
   /** Como concatSegments, mas também corta o fim: durationMs a partir do início do corte. */
-  concatRange?(uris: string[], outputUri: string, trimStartMs: number, durationMs: number): Promise<{ uri: string; bytes: number }>;
+  concatRange?(uris: string[], outputUri: string, trimStartMs: number, durationMs: number, videoOnly: boolean): Promise<{ uri: string; bytes: number }>;
+  /** Deixa imagem e música da pausa prontas, para o Pausar ser instantâneo. */
+  preparePause?(opts: { imageUri?: string | null; audio: PauseOptions['audio']; audioUri?: string | null }): void;
   deleteFiles(uris: string[]): Promise<void>;
   /** Miniatura JPEG de um vídeo do celular; atMs < 0 = perto do fim. Devolve o uri ou null. */
   thumbnail(videoUri: string, outputUri: string, atMs: number): Promise<string | null>;

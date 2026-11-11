@@ -381,7 +381,7 @@ export function useRecorder(
   }, []);
   /** Fecha o pedaço em gravação (o lance mais recente vai para o disco). */
   const flushNow = useCallback(async () => {
-    const flushed = await Promise.race([LanceCamera.flushSegment().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+    const flushed = await Promise.race([LanceCamera.flushSegment().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
     if (flushed) ring.current.add(flushed);
   }, []);
 
@@ -390,15 +390,18 @@ export function useRecorder(
    * vídeo de prévia (corta no quadro-chave do início, sem recodificar).
    */
   const captureRange = useCallback(
-    async (fromMs: number, toMs: number): Promise<string> => {
-      await flushNow();
+    async (fromMs: number, toMs: number, videoOnly = true): Promise<string> => {
+      // só fecha o pedaço atual se o trecho pedido ainda não está no disco
+      const lastEnd = ring.current.timeline().reduce((m, x) => Math.max(m, x.startMs + x.durationMs), 0);
+      if (toMs > lastEnd) await flushNow();
       const cover = ring.current.cover(fromMs, toMs);
       if (!cover || cover.durationMs < 1000) throw new Error('Ainda não há gravação suficiente para o replay.');
       const release = ring.current.pin(cover.segments);
       const out = new File(Paths.cache, `replay-${Date.now()}.mp4`);
       try {
         const uris = cover.segments.map((x) => x.uri);
-        if (LanceCamera.concatRange) await LanceCamera.concatRange(uris, out.uri, Math.max(0, cover.offsetMs), cover.durationMs + 500);
+        // replay sem áudio (videoOnly): fica só a imagem
+        if (LanceCamera.concatRange) await LanceCamera.concatRange(uris, out.uri, Math.max(0, cover.offsetMs), cover.durationMs + 500, videoOnly);
         else await LanceCamera.concatSegments(uris, out.uri, Math.max(0, cover.offsetMs));
       } finally {
         const freed = release();

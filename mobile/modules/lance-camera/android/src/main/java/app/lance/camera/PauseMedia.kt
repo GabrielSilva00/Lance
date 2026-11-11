@@ -35,14 +35,13 @@ internal object PauseScreen {
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     c.drawColor(Color.rgb(13, 14, 16))
-    val img = imagePath?.let { decode(it, maxOf(w, h)) }
+    val img = imagePath?.let { image(it, maxOf(w, h)) }
     if (img != null) {
       // preenche a tela (corta as sobras), como "capa" de live
       val scale = maxOf(w.toFloat() / img.width, h.toFloat() / img.height)
       val dw = img.width * scale
       val dh = img.height * scale
       c.drawBitmap(img, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-      img.recycle()
     } else {
       // sem imagem: faixas diagonais amarelas da marca
       c.save()
@@ -64,6 +63,25 @@ internal object PauseScreen {
       if (!subtitle.isNullOrBlank()) c.drawText(subtitle, w / 2f, y + base * 0.1f, sub)
     }
     return bmp
+  }
+
+  // última imagem decodificada (a mesma imagem serve para todas as pausas)
+  private var cachedPath: String? = null
+  private var cachedImg: Bitmap? = null
+
+  @Synchronized
+  private fun image(path: String, max: Int): Bitmap? {
+    if (path == cachedPath && cachedImg?.isRecycled == false) return cachedImg
+    val img = decode(path, max)
+    cachedImg?.recycle()
+    cachedPath = path
+    cachedImg = img
+    return img
+  }
+
+  /** Decodifica antes, para a pausa sair na hora. */
+  fun warm(path: String?) {
+    if (path != null) image(path, 1920)
   }
 
   private fun decode(path: String, max: Int): Bitmap? = runCatching {

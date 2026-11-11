@@ -141,6 +141,11 @@ internal class CaptureSession(
         pauseFilter.setPosition(TranslateTo.TOP_LEFT)
         pauseFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
         stream.getGlInterface().addFilter(overlayFilter)
+        // vinheta do replay: por cima de tudo, fora da tela até ser usada
+        stream.getGlInterface().addFilter(stingerFilter)
+        stingerFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
+        stingerFilter.setScale(200f, 100f)
+        stingerFilter.setPosition(-400f, 0f)
         installAudioTap()
         overlayFilter.setScale(100f, 100f)
         overlayFilter.setPosition(TranslateTo.TOP_LEFT)
@@ -202,7 +207,7 @@ internal class CaptureSession(
     bmp.eraseColor(Color.TRANSPARENT)
     val canvas = Canvas(bmp)
     o?.draw(canvas, w.toFloat(), h.toFloat())
-    if (replayPlayer != null) drawReplayBadge(canvas, w.toFloat(), h.toFloat())
+    if (replayPlayer != null && replayVisible) drawReplayBadge(canvas, w.toFloat(), h.toFloat())
     overlayFilter.setImage(bmp)
   }
 
@@ -277,11 +282,18 @@ internal class CaptureSession(
             if (Build.VERSION.SDK_INT >= 23 && speed in 0.2f..0.99f) {
               runCatching { player.playbackParams = PlaybackParams().setSpeed(speed) }
             }
-            player.setOnCompletionListener { main.post { if (replayPlayer === player) fadeOutAndEnd(player) } }
+            player.setOnCompletionListener { main.post { if (replayPlayer === player) leaveReplay(player) } }
             player.start()
-            replayFilter?.let { fade(it, 0f, 1f) } // transição curta, como na TV
-            // no ar por no máximo maxMs (8 a 15 s), depois volta ao vivo
-            if (maxMs > 0) main.postDelayed({ if (replayPlayer === player) fadeOutAndEnd(player) }, maxMs)
+            // vinheta de entrada: a faixa cobre a tela e, por trás dela, entra o replay
+            runStinger {
+              if (replayPlayer === player) {
+                replayFilter?.alpha = 1f
+                replayVisible = true
+                drawOverlay(lastOverlay) // selo REPLAY
+              }
+            }
+            // no ar por no máximo maxMs, depois volta ao vivo
+            if (maxMs > 0) main.postDelayed({ if (replayPlayer === player) leaveReplay(player) }, maxMs + STINGER_MS / 2)
             emit("onReplayState", mapOf("state" to "playing", "durationMs" to (player.duration / speed.coerceIn(0.2f, 1f)).toDouble()))
           } catch (e: Exception) {
             endReplay(emitEnd = true)
@@ -290,38 +302,108 @@ internal class CaptureSession(
       }
       filter.setScale(100f, 100f)
       filter.setPosition(TranslateTo.TOP_LEFT)
-      filter.alpha = 0f // entra com fade (até o primeiro quadro, não cobre a câmera com preto)
+      filter.alpha = 0f // aparece só no meio da vinheta (nunca cobre a câmera com preto)
       replayFilter = filter
       // por cima da câmera e da tela de pausa, por baixo do placar
       stream.getGlInterface().addFilter(1, filter)
-      drawOverlay(lastOverlay) // selo REPLAY
       done(true)
     }
   }
 
   fun stopReplay() {
-    main.post { replayPlayer?.let { fadeOutAndEnd(it) } }
+    main.post { replayPlayer?.let { leaveReplay(it) } }
   }
 
-  /** Anima a transparência do replay (~300 ms). */
-  private fun fade(filter: SurfaceFilterRender, from: Float, to: Float, then: (() -> Unit)? = null) {
-    val steps = 10
-    for (i in 1..steps) {
-      main.postDelayed({
-        if (replayFilter === filter) filter.alpha = from + (to - from) * i / steps
-        if (i == steps) then?.invoke()
-      }, i * 30L)
+  @Volatile private var replayVisible = false
+  private var leaving = false
+
+  /** Vinheta de saída: a faixa passa e, por trás dela, volta o ao vivo. */
+  private fun leaveReplay(player: MediaPlayer) {
+    if (leaving) return
+    leaving = true
+    runStinger { if (replayPlayer === player) endReplay(emitEnd = true) }
+  }
+
+  // ---------- vinheta (faixa amarela com REPLAY que atravessa a tela) ----------
+
+  private val stingerFilter = ImageFilterRender()
+  private var stingerBitmap: Bitmap? = null
+  private var stingerRunning = false
+
+  private fun stingerImage(): Bitmap {
+    stingerBitmap?.let { return it }
+    // metade da resolução: é um gráfico chapado, ampliado não perde nada
+    val vw = (if (options.portrait) height else width) / 2
+    val vh = (if (options.portrait) width else height) / 2
+    val bw = vw * 2 // a faixa tem o dobro da largura da tela e atravessa de um lado ao outro
+    val bmp = Bitmap.createBitmap(bw, vh, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val slant = bw * 0.05f
+    fun band(l: Float, r: Float, color: Int) {
+      val path = android.graphics.Path().apply {
+        moveTo(bw * l + slant, 0f)
+        lineTo(bw * r + slant, 0f)
+        lineTo(bw * r - slant, vh.toFloat())
+        lineTo(bw * l - slant, vh.toFloat())
+        close()
+      }
+      c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
     }
+    band(0.17f, 0.83f, Color.rgb(0x11, 0x11, 0x11)) // bordas escuras
+    band(0.2f, 0.8f, Color.rgb(0xF5, 0xC0, 0x00)) // faixa amarela (cobre a tela inteira no meio)
+    band(0.47f, 0.49f, Color.argb(60, 0, 0, 0))
+    val base = minOf(vw, vh).toFloat()
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.rgb(0x11, 0x11, 0x11)
+      typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+      textAlign = Paint.Align.CENTER
+      textSize = base / 4.2f
+    }
+    c.drawText("REPLAY", bw / 2f, vh / 2f - (text.descent() + text.ascent()) / 2, text)
+    stingerBitmap = bmp
+    return bmp
   }
 
-  private fun fadeOutAndEnd(player: MediaPlayer) {
-    val filter = replayFilter ?: return endReplay(emitEnd = true)
-    fade(filter, filter.alpha, 0f) { if (replayPlayer === player) endReplay(emitEnd = true) }
+  /**
+   * Faixa atravessa a tela em ~0,7 s. No meio (tela coberta) chama onMid, que
+   * troca o que está por trás (entra ou sai o replay) sem corte seco.
+   */
+  private fun runStinger(onMid: () -> Unit) {
+    if (stopped) return onMid()
+    if (stingerRunning) {
+      onMid()
+      return
+    }
+    stingerRunning = true
+    stingerFilter.setImage(stingerImage())
+    stingerFilter.setScale(200f, 100f)
+    val steps = 22
+    var midDone = false
+    for (i in 0..steps) {
+      main.postDelayed({
+        val t = i / steps.toFloat()
+        val eased = if (t < 0.5f) 2 * t * t else 1 - (-2 * t + 2) * (-2 * t + 2) / 2 // ease-in-out
+        // de -200 (fora, à esquerda) a +100 (fora, à direita); cobre tudo em -50
+        val x = -200f + 300f * eased
+        stingerFilter.setPosition(x, 0f)
+        if (!midDone && x >= -50f) {
+          midDone = true
+          onMid()
+        }
+        if (i == steps) {
+          stingerFilter.setPosition(-400f, 0f)
+          stingerFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
+          stingerRunning = false
+        }
+      }, i * (STINGER_MS / steps))
+    }
   }
 
   private fun endReplay(emitEnd: Boolean) {
     val player = replayPlayer ?: return
     replayPlayer = null
+    replayVisible = false
+    leaving = false
     runCatching { player.stop() }
     player.release()
     replayFilter?.let { runCatching { stream.getGlInterface().removeFilter(it) } }
@@ -488,40 +570,76 @@ internal class CaptureSession(
     done: (String?) -> Unit,
   ) {
     val seq = pauseSeq.incrementAndGet()
+    if (!on) {
+      // sair do intervalo é imediato
+      main.post {
+        if (stopped || seq != pauseSeq.get()) return@post done(null)
+        paused = false
+        recorder.paused = false
+        pauseAudio = null
+        pauseFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
+        pauseBitmap?.recycle()
+        pauseBitmap = null
+        done(null)
+      }
+      return
+    }
     Thread({
-      // decodificar a música pode levar alguns segundos: fora da thread principal
-      val mic = stream.audioSource as? MicrophoneSource
-      val music = if (on && audio == "file" && audioUri != null && mic != null) PauseAudio.load(context, audioUri, mic.sampleRate, mic.isStereo) else null
+      // a imagem já decodificada fica guardada: desenhar a tela leva poucos ms
       val vw = if (options.portrait) height else width
       val vh = if (options.portrait) width else height
-      val screen = if (on) PauseScreen.draw(vw, vh, imagePath, title, subtitle) else null
+      val screen = PauseScreen.draw(vw, vh, imagePath, title, subtitle)
+      val wantsMusic = audio == "file" && audioUri != null
+      val cached = if (wantsMusic) cachedMusic(audioUri!!) else null
       main.post {
         if (stopped || seq != pauseSeq.get()) {
-          // sessão encerrada ou já chegou um pedido mais novo: este fica sem efeito
-          screen?.recycle()
+          screen.recycle()
           done(null)
           return@post
         }
         val old = pauseBitmap
-        if (on) {
-          endReplay(emitEnd = true) // intervalo encerra o replay
-          pauseAudio = music
-          pauseKeepsMic = audio == "mic"
-          pauseFilter.setImage(screen!!)
-          pauseBitmap = screen
-          recorder.paused = !record
-          paused = true
-        } else {
-          paused = false
-          recorder.paused = false
-          pauseAudio = null
-          pauseFilter.setImage(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
-          pauseBitmap = null
-        }
+        endReplay(emitEnd = true) // intervalo encerra o replay
+        pauseAudio = cached // sem música pronta: começa em silêncio e entra quando carregar
+        pauseKeepsMic = audio == "mic"
+        pauseFilter.setImage(screen)
+        pauseBitmap = screen
+        recorder.paused = !record
+        paused = true
         old?.recycle()
-        done(if (on && audio == "file" && music == null) "Não deu para tocar essa música; a pausa fica em silêncio." else null)
+        done(null)
+        if (wantsMusic && cached == null) {
+          Thread({
+            val music = loadMusic(audioUri!!)
+            main.post {
+              if (seq != pauseSeq.get() || !paused) return@post
+              if (music != null) pauseAudio = music
+              else emit("onError", mapOf("message" to "Não deu para tocar essa música; a pausa fica em silêncio."))
+            }
+          }, "lance-musica").start()
+        }
       }
     }, "lance-pausa").start()
+  }
+
+  // música da pausa já decodificada (uma por vez)
+  @Volatile private var musicCache: Pair<String, PauseAudio>? = null
+
+  private fun cachedMusic(uri: String): PauseAudio? = musicCache?.takeIf { it.first == uri }?.second
+
+  private fun loadMusic(uri: String): PauseAudio? {
+    cachedMusic(uri)?.let { return it }
+    val mic = stream.audioSource as? MicrophoneSource ?: return null
+    val music = PauseAudio.load(context, uri, mic.sampleRate, mic.isStereo) ?: return null
+    musicCache = uri to music
+    return music
+  }
+
+  /** Deixa a imagem e a música da pausa prontas antes do toque (pausa instantânea). */
+  fun preparePause(imagePath: String?, audioUri: String?) {
+    Thread({
+      PauseScreen.warm(imagePath)
+      if (audioUri != null) loadMusic(audioUri)
+    }, "lance-pausa-prep").start()
   }
 
   // ---------- fim ----------
@@ -577,6 +695,7 @@ internal class CaptureSession(
   }
 
   private companion object {
+    const val STINGER_MS = 700L
     fun bitrateFor(height: Int): Int = when {
       height >= 1080 -> 6_000_000
       height >= 720 -> 3_500_000

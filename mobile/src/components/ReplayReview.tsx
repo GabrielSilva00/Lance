@@ -25,6 +25,8 @@ export function ReplayReview(p: {
   /** "1ºT 12'" do momento do toque. */
   when: string | null;
   onAir: boolean;
+  /** Montagem já iniciada no toque (trecho padrão), para a prévia abrir rápido. */
+  prefetch?: Promise<string> | null;
   capture: (fromMs: number, toMs: number) => Promise<string>;
   onShow: (uri: string, speed: number) => Promise<string | null>;
   onStopAir: () => void;
@@ -35,6 +37,7 @@ export function ReplayReview(p: {
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const [before, setBefore] = useState(p.seconds);
+  const fmt = (sec: number) => (sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min${sec % 60 ? ` ${sec % 60} s` : ''}`);
   const [after, setAfter] = useState(0);
   const [uri, setUri] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export function ReplayReview(p: {
   const [saved, setSaved] = useState(false);
   const player = useVideoPlayer(null, (pl) => {
     pl.loop = true;
-    pl.muted = false;
+    pl.muted = true; // replay sem áudio
   });
   const job = useRef(0);
 
@@ -74,7 +77,8 @@ export function ReplayReview(p: {
       if (id !== job.current) return;
       setStatus('Montando o replay…');
       try {
-        const out = await p.capture(at - before * 1000, at + after * 1000);
+        const usePrefetch = p.prefetch && before === p.seconds && after === 0;
+        const out = usePrefetch ? await p.prefetch! : await p.capture(at - before * 1000, at + after * 1000);
         if (id !== job.current) return;
         setUri(out);
         setSaved(false);
@@ -161,7 +165,8 @@ export function ReplayReview(p: {
     <View style={{ gap: 12 }}>
       <View style={st.row}>
         <Text style={st.title}>
-          {before + after} s{p.when ? ` · ${p.when}` : ''}
+          {fmt(before + after)}
+          {p.when ? ` · ${p.when}` : ''}
         </Text>
         <Pressable onPress={close} hitSlop={10} accessibilityLabel="Fechar">
           <Icon name="close" size={24} color={colors.muted} />
@@ -183,7 +188,7 @@ export function ReplayReview(p: {
 
       {/* ajuste do corte */}
       <View style={st.row}>
-        <Adjust label="+5s antes" onPress={() => setBefore((b) => Math.min(b + 5, 60))} />
+        <Adjust label="+5s antes" onPress={() => setBefore((b) => Math.min(b + 5, 600))} />
         <Adjust label="+5s depois" onPress={() => setAfter((a) => Math.min(a + 5, 30))} />
         {(before !== p.seconds || after !== 0) && (
           <Pressable
@@ -212,7 +217,7 @@ export function ReplayReview(p: {
           <Text style={[st.actionText, { color: colors.accentInk }]}>{saved ? 'SALVO' : 'SALVAR'}</Text>
         </Pressable>
       </View>
-      <Text style={st.hint}>A gravação continua. No ar, quem assiste vê o replay em câmera lenta por até 15 s.</Text>
+      <Text style={st.hint}>A gravação continua. Replay sem áudio; no ar, entra e sai com a vinheta do Lance.</Text>
     </View>
   );
 

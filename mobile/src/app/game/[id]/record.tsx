@@ -291,6 +291,13 @@ function Recorder({ game }: { game: Game }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const scoreLine = display.scoreboard ? `${game.homeTeam.name} ${r.score.home} x ${r.score.away} ${game.awayTeam.name}` : null;
   const applyPause = async (on: boolean, p: PauseSettings = pause) => {
+    // a tela muda na hora; o vídeo acompanha em seguida (imagem e música já preparadas)
+    const was = pausedAt;
+    if (on && was == null) {
+      setPausedAt(Date.now());
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (!on) setPausedAt(null);
     setPauseBusy(true);
     try {
       const warning = await LanceCamera.setPause({
@@ -303,14 +310,19 @@ function Recorder({ game }: { game: Game }) {
         record: true, // o intervalo fica no vídeo do jogo
       });
       if (warning) toast.show(warning, 'error');
-      setPausedAt(on ? (pausedAt ?? Date.now()) : null);
-      if (on && pausedAt == null) toast.show(r.liveState === 'live' ? 'Intervalo: quem assiste vê a tela de intervalo' : 'Intervalo: o vídeo grava esta tela', 'info');
+      if (on && was == null) toast.show(r.liveState === 'live' ? 'Intervalo: quem assiste vê a tela de intervalo' : 'Intervalo: o vídeo grava esta tela', 'info');
     } catch (e) {
+      setPausedAt(was); // não deu: volta como estava
       toast.show((e as Error).message, 'error');
     } finally {
       setPauseBusy(false);
     }
   };
+  // imagem e música da pausa prontas desde já: o Pausar sai na hora
+  useEffect(() => {
+    if (r.recordingSince == null) return;
+    LanceCamera.preparePause?.({ imageUri: pause.imageUri, audio: pause.audio, audioUri: pause.audioUri });
+  }, [r.recordingSince, pause.imageUri, pause.audio, pause.audioUri]);
   const changePause = (p: PauseSettings) => {
     setPause(p);
     void savePause(p);
@@ -423,10 +435,11 @@ function Recorder({ game }: { game: Game }) {
   // Replay: os últimos segundos de novo, em câmera lenta, para quem assiste (Pro).
   const replaying = r.replayState === 'playing';
   // Replay = marcador na gravação principal (ela não para): pega os últimos X s.
-  const [reviewAt, setReviewAt] = useState<number | null>(null);
-  const [replayCfg, setReplayCfg] = useState<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>>({ replaySeconds: 10, replaySpeed: 0.5 });
+  const [review, setReview] = useState<{ atMs: number; prefetch: Promise<string> } | null>(null);
+  const reviewAt = review?.atMs ?? null;
+  const [replayCfg, setReplayCfg] = useState<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed' | 'replayAirMs'>>({ replaySeconds: 10, replaySpeed: 0.5, replayAirMs: 15_000 });
   useEffect(() => {
-    void loadPrefs().then((pr) => setReplayCfg({ replaySeconds: pr.replaySeconds, replaySpeed: pr.replaySpeed }));
+    void loadPrefs().then((pr) => setReplayCfg({ replaySeconds: pr.replaySeconds, replaySpeed: pr.replaySpeed, replayAirMs: pr.replayAirMs }));
   }, []);
   const changeReplay = (c: Partial<typeof replayCfg>) => {
     setReplayCfg((cur) => ({ ...cur, ...c }));
@@ -442,17 +455,20 @@ function Recorder({ game }: { game: Game }) {
     if (pausedRef.current != null) return toast.show('Volte do intervalo para o replay', 'info');
     const atMs = Date.now();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    // a montagem começa no toque, junto com a abertura da prévia
+    const prefetch = r.captureRange(atMs - replayCfg.replaySeconds * 1000, atMs);
+    prefetch.catch(() => {});
     if (via !== 'voz') {
-      setReviewAt(atMs); // revisão: prévia, ajuste, salvar, descartar ou no ar
+      setReview({ atMs, prefetch }); // revisão: prévia, ajuste, salvar, descartar ou no ar
       return;
     }
-    // por voz (celular longe): salva e já põe no ar, sem precisar tocar na tela
+    // por voz (celular longe): põe no ar primeiro e salva por trás
     toast.show('Replay · voz', 'info');
     try {
-      const uri = await r.captureRange(atMs - replayCfg.replaySeconds * 1000, atMs);
-      await r.saveReplay(uri, atMs, replayCfg.replaySeconds);
-      const err = await r.airReplay(uri, replayCfg.replaySpeed);
+      const uri = await prefetch;
+      const err = await r.airReplay(uri, replayCfg.replaySpeed, replayCfg.replayAirMs);
       if (err) toast.show(err, 'error');
+      await r.saveReplay(uri, atMs, replayCfg.replaySeconds);
     } catch (e) {
       toast.show((e as Error).message, 'error');
     }
@@ -850,14 +866,15 @@ function Recorder({ game }: { game: Game }) {
         airSpeed={replayCfg.replaySpeed}
         when={reviewAt != null ? whenLabel(reviewAt) : null}
         onAir={replaying}
-        capture={r.captureRange}
-        onShow={(uri, speed) => r.airReplay(uri, speed)}
+        prefetch={review?.prefetch ?? null}
+        capture={(from, to) => r.captureRange(from, to)}
+        onShow={(uri, speed) => r.airReplay(uri, speed, replayCfg.replayAirMs)}
         onStopAir={r.stopReplay}
         onSave={async (uri, atMs, secs) => {
           await r.saveReplay(uri, atMs, secs);
           toast.show('Replay salvo nos lances do jogo', 'ok');
         }}
-        onClose={() => setReviewAt(null)}
+        onClose={() => setReview(null)}
       />
 
       <PauseSheet open={pauseEdit} pause={pause} onChange={changePause} onClose={() => setPauseEdit(false)} />
@@ -1089,8 +1106,8 @@ function SettingsSheet(p: {
   bufferedMs: number;
   platform: LivePlatform;
   onEditLive: () => void;
-  replay: Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>;
-  onReplay: (c: Partial<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed'>>) => void;
+  replay: Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed' | 'replayAirMs'>;
+  onReplay: (c: Partial<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed' | 'replayAirMs'>>) => void;
 }) {
   const pro = useSession().plan.plan === 'pro';
   const pick = <T,>(values: readonly T[], value: T, label: (v: T) => string, on: (v: T) => void) => (
@@ -1146,9 +1163,11 @@ function SettingsSheet(p: {
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>REPLAY{pro ? '' : ' · PRO'}</Text>
           <Text style={s.optLabel}>Quanto pega para trás</Text>
-          {pick([10, 20, 30] as const, p.replay.replaySeconds, (v) => `${v} s`, (v) => p.onReplay({ replaySeconds: v }))}
+          {pick([10, 20, 30, 60, 120, 300] as const, p.replay.replaySeconds, (v) => (v < 60 ? `${v} s` : `${v / 60} min`), (v) => p.onReplay({ replaySeconds: v }))}
           <Text style={s.optLabel}>Câmera lenta no ar</Text>
           {pick([0.5, 0.25] as const, p.replay.replaySpeed, (v) => `${String(v).replace('.', ',')}x`, (v) => p.onReplay({ replaySpeed: v }))}
+          <Text style={s.optLabel}>Tempo no ar (depois volta ao vivo)</Text>
+          {pick([15_000, 30_000, 60_000, 0] as const, p.replay.replayAirMs, (v) => (v === 0 ? 'Inteiro' : v < 60_000 ? `${v / 1000} s` : '1 min'), (v) => p.onReplay({ replayAirMs: v }))}
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>NO VÍDEO</Text>
           <ToggleRow title="Placar" hint="Times e gols" value={p.display.scoreboard} onChange={(v) => p.onDisplay({ ...p.display, scoreboard: v })} />
