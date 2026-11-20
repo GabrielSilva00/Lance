@@ -29,7 +29,7 @@ export const FREE_MISSED_MAX_MIN = 2;
 export const FEATURE_TEXT: Record<ProFeature, { title: string; text: string }> = {
   live: { title: 'Live', text: 'Transmitir no YouTube, Instagram e Facebook.' },
   replay: { title: 'Replay', text: 'Mostra o lance de novo, em câmera lenta, para quem assiste.' },
-  story: { title: 'Corte no Story', text: 'Cada corte pronto abre no Story do Instagram.' },
+  story: { title: 'Corte no Story', text: 'Depois de cada corte, o app pergunta se você quer postar no Story.' },
   longCut: { title: 'Corte de 60 segundos', text: 'Segure o CORTAR para salvar 60 s.' },
   unlimitedCuts: { title: 'Cortes sem limite', text: `No Grátis são até ${FREE_CUTS_PER_GAME} cortes por jogo. O jogo continua gravando normalmente.` },
   missedLong: { title: 'Perdi o lance: até 10 min', text: `No Grátis dá para voltar até ${FREE_MISSED_MAX_MIN} min. No Pro, até 10 min.` },

@@ -168,8 +168,8 @@ function Recorder({ game }: { game: Game }) {
     if (c.state === 'pronto') {
       toast.show(`Pronto: ${c.clip?.title ?? 'corte'}`, 'ok');
       void notifyInBackground('Lance salvo', c.clip?.title ?? 'Corte pronto');
-      // Pro: abre o Story do Instagram com o corte (quem grava confirma no Instagram)
-      if (pro && autoStory.current && c.clip?.videoUrl) void postStory(c.clip.videoUrl, c.clip.title).then((m) => m && toast.show(m, 'error'));
+      // Pro com "Story a cada corte" ligado: pergunta antes (não abre o Instagram sozinho)
+      if (pro && autoStory.current && c.clip?.videoUrl) setStoryAsk({ uri: c.clip.videoUrl, title: c.clip.title });
     }
     if (c.state === 'erro') {
       toast.show(c.error ?? 'Não deu para salvar o corte', 'error');
@@ -243,11 +243,28 @@ function Recorder({ game }: { game: Game }) {
     LanceCamera.setRecordingNotification?.(title, `${score}CORTAR salva o lance`);
   }, [r.liveState, r.score.home, r.score.away, r.recordingSince]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Story automático (Pro): ligado em Ajustes
+  // Story a cada corte (Pro): ligado em Ajustes; quando ligado, pergunta antes de abrir o Instagram
   const autoStory = useRef(false);
+  const [storyOn, setStoryOn] = useState(false);
   useEffect(() => {
-    void loadPrefs().then((p) => (autoStory.current = p.autoStory));
+    void loadPrefs().then((p) => {
+      autoStory.current = p.autoStory;
+      setStoryOn(p.autoStory);
+    });
   }, []);
+  const changeStory = (v: boolean) => {
+    autoStory.current = v;
+    setStoryOn(v);
+    void savePrefs({ autoStory: v });
+    if (!v) setStoryAsk(null);
+  };
+  const [storyAsk, setStoryAsk] = useState<{ uri: string; title: string } | null>(null);
+  // a pergunta some sozinha depois de 12 s (o jogo continua)
+  useEffect(() => {
+    if (!storyAsk) return;
+    const t = setTimeout(() => setStoryAsk(null), 12_000);
+    return () => clearTimeout(t);
+  }, [storyAsk]);
 
   // Botão de volume ou controle Bluetooth de selfie = CORTAR, com o celular longe da mão.
   useEffect(() => {
@@ -726,6 +743,31 @@ function Recorder({ game }: { game: Game }) {
 
         <Toast msg={toast.msg} y={toast.y} />
 
+        {storyAsk && (
+          <View style={s.storyAsk}>
+            <Icon name="logo-instagram" size={20} color="#fff" />
+            <View style={{ flex: 1 }}>
+              <Text style={s.storyAskTitle}>Postar no Story?</Text>
+              <Text style={s.storyAskText} numberOfLines={1}>
+                {storyAsk.title}
+              </Text>
+            </View>
+            <Pressable onPress={() => setStoryAsk(null)} style={({ pressed }) => [s.storyAskBtn, pressed && s.pressed]}>
+              <Text style={s.storyAskBtnText}>AGORA NÃO</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                const a = storyAsk;
+                setStoryAsk(null);
+                void postStory(a.uri, a.title).then((m) => m && toast.show(m, 'error'));
+              }}
+              style={({ pressed }) => [s.storyAskBtn, s.storyAskYes, pressed && s.pressed]}
+            >
+              <Text style={[s.storyAskBtnText, { color: colors.accentInk }]}>POSTAR</Text>
+            </Pressable>
+          </View>
+        )}
+
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         {landscape ? (
@@ -789,6 +831,8 @@ function Recorder({ game }: { game: Game }) {
         bufferedMs={r.bufferedMs}
         platform={platform}
         replay={replayCfg}
+        story={storyOn}
+        onStory={changeStory}
         onReplay={changeReplay}
         onEditLive={() => {
           setSettingsOpen(false);
@@ -1107,6 +1151,8 @@ function SettingsSheet(p: {
   platform: LivePlatform;
   onEditLive: () => void;
   replay: Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed' | 'replayAirMs'>;
+  story: boolean;
+  onStory: (v: boolean) => void;
   onReplay: (c: Partial<Pick<RecorderPrefs, 'replaySeconds' | 'replaySpeed' | 'replayAirMs'>>) => void;
 }) {
   const pro = useSession().plan.plan === 'pro';
@@ -1168,6 +1214,16 @@ function SettingsSheet(p: {
           {pick([0.5, 0.25] as const, p.replay.replaySpeed, (v) => `${String(v).replace('.', ',')}x`, (v) => p.onReplay({ replaySpeed: v }))}
           <Text style={s.optLabel}>Tempo no ar (depois volta ao vivo)</Text>
           {pick([15_000, 30_000, 60_000, 0] as const, p.replay.replayAirMs, (v) => (v === 0 ? 'Inteiro' : v < 60_000 ? `${v / 1000} s` : '1 min'), (v) => p.onReplay({ replayAirMs: v }))}
+
+          <Text style={[s.sheetTitle, { marginTop: 18 }]}>INSTAGRAM</Text>
+          <ToggleRow
+            title="Story a cada corte"
+            hint="Pergunta antes de abrir o Instagram"
+            value={p.story}
+            locked={!pro}
+            onLocked={() => proOnly('story')}
+            onChange={p.onStory}
+          />
 
           <Text style={[s.sheetTitle, { marginTop: 18 }]}>NO VÍDEO</Text>
           <ToggleRow title="Placar" hint="Times e gols" value={p.display.scoreboard} onChange={(v) => p.onDisplay({ ...p.display, scoreboard: v })} />
@@ -1591,6 +1647,26 @@ const s = StyleSheet.create({
     borderLeftWidth: 4,
     maxWidth: '80%',
   },
+  storyAsk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    alignSelf: 'center',
+    marginTop: 10,
+    maxWidth: 460,
+    width: '100%',
+    backgroundColor: 'rgba(8,9,11,0.92)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  storyAskTitle: { color: '#fff', fontFamily: fonts.heading, fontSize: 15, letterSpacing: 0.4 },
+  storyAskText: { color: colors.muted, fontFamily: fonts.body, fontSize: 12 },
+  storyAskBtn: { height: 34, paddingHorizontal: 10, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
+  storyAskYes: { backgroundColor: colors.accent, borderColor: colors.accent },
+  storyAskBtnText: { color: '#fff', fontFamily: fonts.heading, fontSize: 13, letterSpacing: 0.6 },
   toastText: { color: '#fff', fontFamily: fonts.bodyBold, fontSize: 14 },
 
   warnChip: {

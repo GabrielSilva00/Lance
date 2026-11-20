@@ -73,8 +73,8 @@ export default function RecordingSettingsScreen() {
 
       <Section title="Instagram">
         <ToggleRow
-          title="Corte no Story"
-          hint="Cada corte abre pronto no Story"
+          title="Story a cada corte"
+          hint="Pergunta se quer postar; só abre o Instagram se você tocar em Postar"
           value={autoStory}
           locked={!pro}
           onLocked={() => proOnly('story')}
